@@ -18,6 +18,10 @@ impl SegmentEmbedder for Fake {
         &self.profile
     }
 
+    fn checksum(&self) -> &'static str {
+        "fake"
+    }
+
     fn embed(&mut self, pcm: &[f32]) -> Result<Vec<f32>, Error> {
         let min = self.profile.min_samples;
         if pcm.len() < min {
@@ -566,6 +570,10 @@ impl SegmentEmbedder for Picky {
         self.fake.profile()
     }
 
+    fn checksum(&self) -> &str {
+        self.fake.checksum()
+    }
+
     fn embed(&mut self, pcm: &[f32]) -> Result<Vec<f32>, Error> {
         if pcm.len() < self.below {
             return Err(Error::Model("cannot run on this length".to_owned()));
@@ -617,5 +625,208 @@ fn a_cue_of_two_voices_starts_no_speaker() -> Result<()> {
         let (_, document) = cue(&mut f.text, 6200, 8800, "one")?;
         ensure!(document.n == Some(one) && document.new);
     }
+    Ok(())
+}
+
+#[test]
+fn stored_speakers_return_after_a_restart() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("diarizer-store-{}", std::process::id()));
+    let _stale = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("speakers.json");
+    let store = path.to_str().context("path")?.to_owned();
+
+    // 24.5 s of A in five cues: enough to store.
+    let mut f = diarizer(&[("profile-store", store.to_value())])?;
+    push_audio(&mut f.audio, 0, 25_000, A)?;
+    let mut known = Vec::new();
+    for i in 0..5 {
+        known.push(cue(&mut f.text, i * 5000, i * 5000 + 4900, "a")?.1.known);
+    }
+    ensure!(known == [false, false, false, false, true], "{known:?}");
+    ensure!(
+        f.element
+            .emit_by_name::<bool>("set-speaker-name", &[&"S1", &"Lousma"])
+    );
+    f.element.set_state(gst::State::Null)?;
+    drop(f);
+    let text = std::fs::read_to_string(&path)?;
+    ensure!(text.contains(r#""n":1,"name":"Lousma""#), "{text}");
+
+    let mut f = diarizer(&[("profile-store", store.to_value())])?;
+    // A second element cannot use the same store.
+    let other: super::super::Diarizer = glib::Object::builder()
+        .property("profile-store", &store)
+        .build();
+    *lock(&other.imp().fixture) = Some(Arc::new(|| {
+        Box::new(Fake {
+            profile: profile::wespeaker_resnet34(),
+        })
+    }));
+    ensure!(other.set_state(gst::State::Paused).is_err());
+    push_audio(&mut f.audio, 0, 5000, B)?;
+    push_audio(&mut f.audio, 5000, 25_000, A)?;
+    let mut out = vec![cue(&mut f.text, 0, 4900, "b")?];
+    for i in 1..5 {
+        out.push(cue(&mut f.text, i * 5000, i * 5000 + 4900, "a")?);
+    }
+    let texts: Vec<_> = out.iter().map(|(text, _)| text.as_str()).collect();
+    // A starts as S3 and is recognized at 9.8 s of audio from two cues.
+    ensure!(
+        texts == ["S2: b", "S3: a", "Lousma: a", "a", "a"],
+        "{texts:?}"
+    );
+    let speakers: Vec<_> = out.iter().map(|(_, s)| (s.n, s.known)).collect();
+    ensure!(
+        speakers
+            == [
+                (Some(2), false),
+                (Some(3), false),
+                (Some(1), true),
+                (Some(1), true),
+                (Some(1), true)
+            ],
+        "{speakers:?}"
+    );
+    ensure!(speaker_changes(&mut f.text) == ["S2", "S3", "Lousma"]);
+    ensure!(f.element.emit_by_name::<bool>("forget-speaker", &[&"S1"]));
+    ensure!(!f.element.emit_by_name::<bool>("forget-speaker", &[&"S1"]));
+    let (text, document) = cue(&mut f.text, 24_000, 24_900, "a")?;
+    ensure!(!document.known && document.label.as_deref() == Some("S1"));
+    ensure!(text == "a");
+    let text = std::fs::read_to_string(&path)?;
+    ensure!(text.contains(r#""speakers":[]"#), "{text}");
+    f.element.set_state(gst::State::Null)?;
+    drop(f);
+    let _removed = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn names_follow_stored_speakers() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("diarizer-names-{}", std::process::id()));
+    let _stale = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let store = dir
+        .join("speakers.json")
+        .to_str()
+        .context("path")?
+        .to_owned();
+    let mut f = diarizer(&[("profile-store", store.to_value())])?;
+    push_audio(&mut f.audio, 0, 25_000, A)?;
+    for i in 0..5 {
+        cue(&mut f.text, i * 5000, i * 5000 + 4900, "a")?;
+    }
+    ensure!(
+        f.element
+            .emit_by_name::<bool>("set-speaker-name", &[&"S1", &"Lousma"])
+    );
+    f.element.set_state(gst::State::Null)?;
+    drop(f);
+
+    // A tentative name does not override a stored one.
+    let names = gst::Structure::builder("names").field("S3", "Jack").build();
+    let mut f = diarizer(&[
+        ("profile-store", store.to_value()),
+        ("speaker-names", names.to_value()),
+    ])?;
+    push_audio(&mut f.audio, 0, 5000, B)?;
+    push_audio(&mut f.audio, 5000, 30_000, A)?;
+    ensure!(cue(&mut f.text, 0, 4900, "b")?.0 == "S2: b");
+    ensure!(
+        f.element
+            .emit_by_name::<bool>("set-speaker-name", &[&"S2", &"Alice"])
+    );
+    let mut texts = Vec::new();
+    for i in 1..4 {
+        texts.push(cue(&mut f.text, i * 5000, i * 5000 + 4900, "a")?.0);
+    }
+    ensure!(texts == ["Jack: a", "Lousma: a", "a"], "{texts:?}");
+    // Setting the property again with the tentative name does not
+    // replace the stored one.
+    let names = gst::Structure::builder("names")
+        .field("S3", "Jack")
+        .field("S2", "Alice")
+        .build();
+    f.element.set_property("speaker-names", &names);
+    let (_, document) = cue(&mut f.text, 20_000, 22_400, "a")?;
+    ensure!(document.name.as_deref() == Some("Lousma"), "{document:?}");
+    // Renames through the property and the action are stored.
+    let names = gst::Structure::builder("names")
+        .field("S1", "Bob")
+        .field("S2", "Alice")
+        .build();
+    f.element.set_property("speaker-names", &names);
+    let (_, document) = cue(&mut f.text, 22_500, 24_900, "a")?;
+    ensure!(document.name.as_deref() == Some("Bob") && document.known);
+    ensure!(
+        f.element
+            .emit_by_name::<bool>("set-speaker-name", &[&"S1", &"Carl"])
+    );
+    let (_, document) = cue(&mut f.text, 25_000, 29_900, "a")?;
+    ensure!(document.name.as_deref() == Some("Carl"), "{document:?}");
+    // Also with no cue after it.
+    let names = gst::Structure::builder("names")
+        .field("S1", "Dave")
+        .field("S2", "Alice")
+        .build();
+    f.element.set_property("speaker-names", &names);
+    f.element.set_state(gst::State::Null)?;
+    let text = std::fs::read_to_string(dir.join("speakers.json"))?;
+    ensure!(text.contains(r#""name":"Dave""#), "{text}");
+    // Numbered names are dropped, so the next session's S2 is not Alice.
+    let names = f.element.property::<gst::Structure>("speaker-names");
+    ensure!(names.n_fields() == 0, "{names}");
+    drop(f);
+    let _removed = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn names_set_before_the_start_or_by_id_are_stored() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("diarizer-launch-{}", std::process::id()));
+    let _stale = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("speakers.json");
+    let store = path.to_str().context("path")?.to_owned();
+    let mut f = diarizer(&[("profile-store", store.to_value())])?;
+    push_audio(&mut f.audio, 0, 25_000, A)?;
+    let mut id = None;
+    for i in 0..5 {
+        id = cue(&mut f.text, i * 5000, i * 5000 + 4900, "a")?.1.id;
+    }
+    let id = id.context("id")?;
+    f.element.set_state(gst::State::Null)?;
+    drop(f);
+
+    let names = |name: &str| {
+        gst::Structure::builder("names")
+            .field("S1", name)
+            .build()
+            .to_value()
+    };
+    let f = diarizer(&[
+        ("profile-store", store.to_value()),
+        ("speaker-names", names("Alice")),
+    ])?;
+    f.element.set_state(gst::State::Null)?;
+    drop(f);
+    ensure!(std::fs::read_to_string(&path)?.contains(r#""name":"Alice""#));
+
+    // A rename by id also clears the number's name, which would win.
+    let f = diarizer(&[
+        ("profile-store", store.to_value()),
+        ("speaker-names", names("Carol")),
+    ])?;
+    ensure!(
+        f.element
+            .emit_by_name::<bool>("set-speaker-name", &[&id, &"Bob"])
+    );
+    let names = f.element.property::<gst::Structure>("speaker-names");
+    ensure!(names.n_fields() == 0, "{names}");
+    f.element.set_state(gst::State::Null)?;
+    drop(f);
+    ensure!(std::fs::read_to_string(&path)?.contains(r#""name":"Bob""#));
+    let _removed = std::fs::remove_dir_all(&dir);
     Ok(())
 }

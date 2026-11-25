@@ -13,6 +13,7 @@ use super::ring::Ring;
 use crate::embedder::{Embedder, SegmentEmbedder, cosine};
 use crate::profile;
 use crate::speakers::{self, Fields, Names, Outcome, Registry, Rules};
+use crate::store::{self, Change, Policy, Store};
 
 #[cfg(test)]
 mod tests;
@@ -96,6 +97,7 @@ struct Settings {
     match_threshold: f64,
     short_match_threshold: f64,
     halves_threshold: f64,
+    bind_threshold: f64,
     min_new_duration: u32,
     min_update_duration: u32,
     max_speakers: u32,
@@ -104,6 +106,7 @@ struct Settings {
     label_mode: LabelMode,
     unknown_label: String,
     audio_buffer_duration: u32,
+    profile_store: Option<String>,
 }
 
 impl Default for Settings {
@@ -116,6 +119,7 @@ impl Default for Settings {
             match_threshold: 0.0,
             short_match_threshold: 0.0,
             halves_threshold: 0.0,
+            bind_threshold: 0.0,
             min_new_duration: 1500,
             min_update_duration: 1000,
             max_speakers: 0,
@@ -124,6 +128,7 @@ impl Default for Settings {
             label_mode: LabelMode::OnChange,
             unknown_label: String::new(),
             audio_buffer_duration: 60_000,
+            profile_store: None,
         }
     }
 }
@@ -194,6 +199,8 @@ struct State {
     embedder: Option<Box<dyn SegmentEmbedder>>,
     model: String,
     registry: Option<Registry>,
+    /// Stored speakers, with `profile-store`.
+    store: Option<Store>,
     /// A cue starts a speaker only if its halves are this close.
     halves: f32,
     segment: Option<gst::FormattedSegment<gst::ClockTime>>,
@@ -204,6 +211,9 @@ struct State {
     /// known speaker is labelled again in on-change mode.
     unknown_shown: bool,
 }
+
+/// A cue's embedding and duration in milliseconds.
+type Heard = (Vec<f32>, u64);
 
 /// What `identify` found for one cue.
 struct Identified {
@@ -286,6 +296,8 @@ pub struct Diarizer {
     audio_changed: Condvar,
     /// A cue found its audio already dropped, which is reported once.
     warned_dropped: AtomicBool,
+    /// Writing the store failed, which is reported once until it works.
+    warned_store: AtomicBool,
     audio_sinkpad: gst::Pad,
     text_sinkpad: gst::Pad,
     srcpad: gst::Pad,
@@ -360,6 +372,7 @@ impl ObjectSubclass for Diarizer {
             audio: Mutex::new(Audio::default()),
             audio_changed: Condvar::new(),
             warned_dropped: AtomicBool::new(false),
+            warned_store: AtomicBool::new(false),
             audio_sinkpad,
             text_sinkpad,
             srcpad,
@@ -430,6 +443,14 @@ impl ObjectImpl for Diarizer {
                     .default_value(defaults.halves_threshold)
                     .mutable_ready()
                     .build(),
+                glib::ParamSpecDouble::builder("bind-threshold")
+                    .nick("Bind threshold")
+                    .blurb("Cosine similarity at which a speaker of the session is recognized as a speaker of profile-store; 0 uses the model profile's (0.7 for wespeaker-resnet34)")
+                    .minimum(0.0)
+                    .maximum(1.0)
+                    .default_value(defaults.bind_threshold)
+                    .mutable_ready()
+                    .build(),
                 milliseconds(
                     "min-new-duration",
                     "Minimum new-speaker duration",
@@ -483,6 +504,11 @@ impl ObjectImpl for Diarizer {
                     3_600_000,
                     defaults.audio_buffer_duration,
                 ),
+                glib::ParamSpecString::builder("profile-store")
+                    .nick("Profile store")
+                    .blurb("Path of a JSON file that keeps speakers, with their names and voiceprints, across runs; unset keeps nothing")
+                    .mutable_ready()
+                    .build(),
             ]
         });
         PROPERTIES.as_ref()
@@ -525,12 +551,27 @@ impl ObjectImpl for Diarizer {
                         Some(done.to_value())
                     })
                     .build(),
+                glib::subclass::Signal::builder("forget-speaker")
+                    .param_types([String::static_type()])
+                    .return_type::<bool>()
+                    .action()
+                    .class_handler(move |args| {
+                        let done = element(args)
+                            .is_some_and(|element| element.imp().forget_speaker(&text(args, 1)));
+                        Some(done.to_value())
+                    })
+                    .build(),
             ]
         });
         SIGNALS.as_ref()
     }
 
     fn set_property(&self, _id: usize, value: &glib::Value, pspec: &glib::ParamSpec) {
+        if pspec.name() == "speaker-names" {
+            let structure = value.get::<Option<gst::Structure>>().ok().flatten();
+            self.set_names(structure.as_ref());
+            return;
+        }
         let mut settings = lock(&self.settings);
         let text = || value.get::<Option<String>>().ok().flatten();
         let number = |current: u32| value.get().unwrap_or(current);
@@ -551,21 +592,21 @@ impl ObjectImpl for Diarizer {
             "halves-threshold" => {
                 settings.halves_threshold = value.get().unwrap_or(settings.halves_threshold);
             }
+            "bind-threshold" => {
+                settings.bind_threshold = value.get().unwrap_or(settings.bind_threshold);
+            }
             "min-new-duration" => settings.min_new_duration = number(settings.min_new_duration),
             "min-update-duration" => {
                 settings.min_update_duration = number(settings.min_update_duration);
             }
             "max-speakers" => settings.max_speakers = number(settings.max_speakers),
-            "speaker-names" => {
-                let structure = value.get::<Option<gst::Structure>>().ok().flatten();
-                settings.set_names(structure.as_ref());
-            }
             "label-format" => settings.label_format = text().unwrap_or_default(),
             "label-mode" => settings.label_mode = value.get().unwrap_or(settings.label_mode),
             "unknown-label" => settings.unknown_label = text().unwrap_or_default(),
             "audio-buffer-duration" => {
                 settings.audio_buffer_duration = number(settings.audio_buffer_duration);
             }
+            "profile-store" => settings.profile_store = text().filter(|path| !path.is_empty()),
             other => gst::error!(CAT, imp = self, "unknown property {other}"),
         }
     }
@@ -580,6 +621,7 @@ impl ObjectImpl for Diarizer {
             "match-threshold" => settings.match_threshold.to_value(),
             "short-match-threshold" => settings.short_match_threshold.to_value(),
             "halves-threshold" => settings.halves_threshold.to_value(),
+            "bind-threshold" => settings.bind_threshold.to_value(),
             "min-new-duration" => settings.min_new_duration.to_value(),
             "min-update-duration" => settings.min_update_duration.to_value(),
             "max-speakers" => settings.max_speakers.to_value(),
@@ -588,6 +630,7 @@ impl ObjectImpl for Diarizer {
             "label-mode" => settings.label_mode.to_value(),
             "unknown-label" => settings.unknown_label.to_value(),
             "audio-buffer-duration" => settings.audio_buffer_duration.to_value(),
+            "profile-store" => settings.profile_store.to_value(),
             other => {
                 gst::error!(CAT, imp = self, "unknown property {other}");
                 glib::Value::from_type(pspec.value_type())
@@ -658,9 +701,14 @@ impl ElementImpl for Diarizer {
         if transition == gst::StateChange::PausedToReady
             || (transition == gst::StateChange::ReadyToPaused && result.is_err())
         {
-            *lock(&self.state) = State::default();
+            let mut state = std::mem::take(&mut *lock(&self.state));
+            if let (Some(store), Some(registry)) = (state.store.as_mut(), state.registry.as_ref()) {
+                self.report(store.save(None));
+                self.retire_numbered_names(registry);
+            }
             *lock(&self.audio) = Audio::default();
             self.warned_dropped.store(false, Ordering::Relaxed);
+            self.warned_store.store(false, Ordering::Relaxed);
         }
         result
     }
@@ -749,11 +797,53 @@ impl Diarizer {
         } else {
             settings.halves_threshold as f32
         };
+        let mut registry = Registry::new(rules);
+        let store = match settings.profile_store.as_deref() {
+            Some(path) if profile.thresholds.bind.is_finite() => {
+                // Copies of one voice are told by the model's threshold,
+                // not a lowered one.
+                let policy = Policy {
+                    same: profile.thresholds.bind,
+                    ..Policy::new(
+                        threshold(settings.bind_threshold, profile.thresholds.bind),
+                        profile.thresholds.update,
+                    )
+                };
+                let mut store =
+                    Store::open(Path::new(path), &profile.name, embedder.checksum(), policy)
+                        .map_err(|err| match err {
+                            store::Error::Busy(_) => {
+                                gst::error_msg!(gst::ResourceError::Busy, ["{err}"])
+                            }
+                            _ => gst::error_msg!(gst::ResourceError::OpenReadWrite, ["{err}"]),
+                        })?;
+                gst::info!(
+                    CAT,
+                    imp = self,
+                    "{} stored speakers in {path}",
+                    store.speakers().len()
+                );
+                registry.reserve(store.highest());
+                Self::store_names(None, &mut store, &settings.names);
+                Some(store)
+            }
+            Some(_) => {
+                gst::warning!(
+                    CAT,
+                    imp = self,
+                    "profile {} has no bind threshold, so profile-store is not used",
+                    profile.name
+                );
+                None
+            }
+            None => None,
+        };
         let rate = profile.sample_rate();
         *lock(&self.state) = State {
             embedder: Some(embedder),
             model: profile.name,
-            registry: Some(Registry::new(rules)),
+            registry: Some(registry),
+            store,
             halves,
             ..State::default()
         };
@@ -766,6 +856,30 @@ impl Diarizer {
             ..Audio::default()
         };
         Ok(())
+    }
+
+    /// Reports a write of the store: a failure is a warning, once until a
+    /// write works, and later writes try again. Called with no lock held,
+    /// since a bus handler may call back. Returns whether it was written.
+    fn report(&self, saved: Result<bool, store::Error>) -> bool {
+        match saved {
+            Ok(written) => {
+                if written {
+                    self.warned_store.store(false, Ordering::Relaxed);
+                }
+                true
+            }
+            Err(err) => {
+                if !self.warned_store.swap(true, Ordering::Relaxed) {
+                    gst::element_imp_warning!(
+                        self,
+                        gst::ResourceError::Write,
+                        ["speakers not stored: {err}"]
+                    );
+                }
+                false
+            }
+        }
     }
 
     fn error(&self, detail: &str) -> gst::FlowError {
@@ -1034,26 +1148,17 @@ impl Diarizer {
         Ok(pcm)
     }
 
-    /// Finds the speaker of a cue whose audio is `pcm`.
-    fn identify(
+    /// Assigns a cue whose audio is `pcm` to a speaker of the session, and
+    /// returns the cue's embedding and duration if it has them.
+    fn assign(
         &self,
+        embedder: &mut dyn SegmentEmbedder,
+        registry: &mut Registry,
+        halves: f32,
         pcm: Option<&[f32]>,
-        settings: &Settings,
-    ) -> Result<Identified, gst::FlowError> {
-        let mut state = lock(&self.state);
-        let State {
-            embedder,
-            registry,
-            halves,
-            model,
-            previous,
-            unknown_shown,
-            ..
-        } = &mut *state;
-        let (Some(embedder), Some(registry)) = (embedder.as_mut(), registry.as_mut()) else {
-            return Err(gst::FlowError::Flushing);
-        };
+    ) -> Result<(Outcome, Option<Heard>), gst::FlowError> {
         let rate = u64::from(embedder.profile().sample_rate().max(1));
+        let mut heard = None;
         let outcome = match pcm {
             None => Outcome::Unknown { confidence: None },
             Some([]) => {
@@ -1067,24 +1172,25 @@ impl Diarizer {
             Some(pcm) => match embedder.embed(pcm) {
                 Ok(embedding) => {
                     let mut failed = None;
-                    let outcome =
-                        registry.assign_checked(&embedding, pcm.len() as u64 * 1000 / rate, || {
-                            match halves_agree(&mut **embedder, pcm, *halves) {
-                                Ok(true) => true,
-                                Ok(false) => {
-                                    let why = "two voices in a cue; it starts no speaker";
-                                    gst::debug!(CAT, imp = self, "{why}");
-                                    false
-                                }
-                                Err(err) => {
-                                    failed = Some(err);
-                                    false
-                                }
+                    let ms = pcm.len() as u64 * 1000 / rate;
+                    let outcome = registry.assign_checked(&embedding, ms, || {
+                        match halves_agree(embedder, pcm, halves) {
+                            Ok(true) => true,
+                            Ok(false) => {
+                                let why = "two voices in a cue; it starts no speaker";
+                                gst::debug!(CAT, imp = self, "{why}");
+                                false
                             }
-                        });
+                            Err(err) => {
+                                failed = Some(err);
+                                false
+                            }
+                        }
+                    });
                     if let Some(err) = failed {
                         return Err(self.error(&format!("speaker model failed: {err}")));
                     }
+                    heard = Some((embedding, ms));
                     outcome
                 }
                 Err(err) if err.is_segment_error() => {
@@ -1094,19 +1200,60 @@ impl Diarizer {
                 Err(err) => return Err(self.error(&format!("speaker model failed: {err}"))),
             },
         };
+        Ok((outcome, heard))
+    }
+
+    /// Finds the speaker of a cue whose audio is `pcm`.
+    fn identify(
+        &self,
+        pcm: Option<&[f32]>,
+        settings: &Settings,
+    ) -> Result<Identified, gst::FlowError> {
+        let mut state = lock(&self.state);
+        let State {
+            embedder,
+            registry,
+            store,
+            halves,
+            model,
+            previous,
+            unknown_shown,
+            ..
+        } = &mut *state;
+        let (Some(embedder), Some(registry)) = (embedder.as_mut(), registry.as_mut()) else {
+            return Err(gst::FlowError::Flushing);
+        };
+        let (outcome, heard) = self.assign(&mut **embedder, registry, *halves, pcm)?;
         let (n, confidence, new) = match outcome {
             Outcome::Speaker { n, confidence, new } => (Some(n), confidence, new),
             Outcome::Unknown { confidence } => (None, confidence, false),
         };
+        let mut rebound = false;
+        if let (Some(store), Some(n), Some((embedding, ms))) = (store.as_mut(), n, heard) {
+            let change = store.observe(registry, n, &embedding, ms);
+            if matches!(change, Change::Bound | Change::Created) {
+                // Names set while the cue waited for audio count too.
+                let names = lock(&self.settings).names.clone();
+                Self::fill_in_name(registry, store, &names, n);
+            }
+            rebound = change == Change::Bound;
+        }
+        // Binding renumbers the speaker.
+        let n = n.map(|n| registry.current(n));
+        let name = n.and_then(|n| Self::name_of(registry, store.as_ref(), &settings.names, n));
         let speaker = n.and_then(|n| registry.speaker(n));
+        let known = store
+            .as_ref()
+            .zip(speaker)
+            .is_some_and(|(store, speaker)| store.is_stored(&speaker.id));
         let fields = Fields {
             n,
             id: speaker.map(|speaker| speaker.id.as_str()),
-            name: n.and_then(|n| speakers::name_of(registry, &settings.names, n)),
+            name: name.as_deref(),
             confidence,
         };
         let label = fields.label();
-        let changed = n.is_some() && previous.map(|p| registry.current(p)) != n;
+        let changed = n.is_some() && (rebound || previous.map(|p| registry.current(p)) != n);
         if n.is_some() {
             *previous = n;
         }
@@ -1129,7 +1276,7 @@ impl Diarizer {
             label: label.clone(),
             confidence,
             new,
-            known: false,
+            known,
             model: model.clone(),
         };
         Ok(Identified {
@@ -1149,6 +1296,13 @@ impl Diarizer {
             .map(|range| self.cue_audio(range))
             .transpose()?;
         let identified = self.identify(pcm.as_deref(), &settings)?;
+        let saved = lock(&self.state)
+            .store
+            .as_mut()
+            .map(|store| store.save(Some(Instant::now())));
+        if let Some(saved) = saved {
+            self.report(saved);
+        }
         let text = {
             let map = buffer
                 .map_readable()
@@ -1214,23 +1368,140 @@ impl Diarizer {
         );
     }
 
+    /// The name of speaker `n`. A stored speaker's comes from `names` by
+    /// its own id or number, then from the store, then from `names` by the
+    /// speakers merged into it, such as the session speaker it was before
+    /// it was recognized.
+    fn name_of(
+        registry: &Registry,
+        store: Option<&Store>,
+        names: &Names,
+        n: u32,
+    ) -> Option<String> {
+        let speaker = registry.speaker(n)?;
+        let Some(store) = store.filter(|store| store.is_stored(&speaker.id)) else {
+            return speakers::name_of(registry, names, n).map(str::to_owned);
+        };
+        let keys = registry.keys_of(n);
+        let (own, merged) = keys.split_at(keys.len().min(2));
+        let set_for = |keys: &[String]| keys.iter().find_map(|key| names.get(key)).cloned();
+        set_for(own)
+            .or_else(|| store.name(&speaker.id).map(str::to_owned))
+            .or_else(|| set_for(merged))
+    }
+
+    /// Gives stored speaker `n`, if it has no name, the one it has in the
+    /// session.
+    fn fill_in_name(registry: &Registry, store: &mut Store, names: &Names, n: u32) {
+        let n = registry.current(n);
+        if let Some(speaker) = registry.speaker(n)
+            && store.is_stored(&speaker.id)
+            && store.name(&speaker.id).is_none()
+            && let Some(name) = speakers::name_of(registry, names, n)
+        {
+            store.set_name(&speaker.id, Some(name));
+        }
+    }
+
+    /// Sets `speaker-names`, and stores the names of stored speakers in it.
+    fn set_names(&self, structure: Option<&gst::Structure>) {
+        // The state lock is always taken before the settings'.
+        let mut state = lock(&self.state);
+        let mut settings = lock(&self.settings);
+        settings.set_names(structure);
+        let State {
+            registry, store, ..
+        } = &mut *state;
+        if let Some(store) = store.as_mut() {
+            Self::store_names(registry.as_ref(), store, &settings.names);
+        }
+    }
+
+    /// Stores the names in `names` that name stored speakers: by number
+    /// first, so that a name by id wins, as it does on display.
+    fn store_names(registry: Option<&Registry>, store: &mut Store, names: &Names) {
+        let (mut numbers, mut ids): (Vec<_>, Vec<_>) = names
+            .iter()
+            .partition(|(key, _)| speakers::is_number_key(key));
+        numbers.sort_unstable_by_key(|(key, _)| speakers::parse_number_key(key));
+        ids.sort_unstable();
+        for (key, name) in numbers.into_iter().chain(ids) {
+            let Some(id) = Self::stored_id(registry, store, key) else {
+                continue;
+            };
+            // A key the speaker had before it was recognized only fills in
+            // a missing name, as on display.
+            let own = registry
+                .and_then(|registry| registry.find(key))
+                .is_none_or(|speaker| {
+                    *key == speaker.id || *key == speakers::number_key(speaker.n)
+                });
+            if own || store.name(&id).is_none() {
+                store.set_name(&id, Some(name));
+            }
+        }
+    }
+
+    /// Drops names keyed by the numbers of the session's speakers: the
+    /// next session's speaker with a number may be someone else, and a
+    /// stored speaker's name is in the store.
+    fn retire_numbered_names(&self, registry: &Registry) {
+        let mut settings = lock(&self.settings);
+        let mut dropped = false;
+        for speaker in registry.speakers() {
+            for key in registry.keys_of(speaker.n) {
+                if speakers::is_number_key(&key) {
+                    dropped |= settings.names.remove(&key).is_some();
+                }
+            }
+        }
+        drop(settings);
+        if dropped {
+            self.obj().notify("speaker-names");
+        }
+    }
+
+    /// The id of the stored speaker that `key` names, in the session or
+    /// not.
+    fn stored_id(registry: Option<&Registry>, store: &Store, key: &str) -> Option<String> {
+        match registry.and_then(|registry| registry.find(key)) {
+            Some(speaker) => store.is_stored(&speaker.id).then(|| speaker.id.clone()),
+            None => store.find(key).map(|stored| stored.id.clone()),
+        }
+    }
+
     // Action signals.
 
     fn set_speaker_name(&self, key: &str, name: &str) -> bool {
-        // An empty name clears every key the speaker goes by.
-        let keys = {
-            let state = lock(&self.state);
-            let registry = state.registry.as_ref();
-            if !speakers::is_key(registry, key) {
-                gst::warning!(CAT, imp = self, "no speaker {key} to name");
-                return false;
-            }
-            registry
-                .and_then(|registry| Some(registry.keys_of(registry.find(key)?.n)))
-                .unwrap_or_else(|| vec![key.to_owned()])
-        };
+        // Held while the names change, so that a cue binding a speaker
+        // meanwhile sees the new name.
+        let mut state = lock(&self.state);
+        let State {
+            registry, store, ..
+        } = &mut *state;
+        let registry = registry.as_ref();
+        let stored = store
+            .as_mut()
+            .and_then(|store| Some((Self::stored_id(registry, store, key)?, store)));
+        if !speakers::is_key(registry, key) && stored.is_none() {
+            gst::warning!(CAT, imp = self, "no speaker {key} to name");
+            return false;
+        }
+        let mut keys = registry
+            .and_then(|registry| Some(registry.keys_of(registry.find(key)?.n)))
+            .unwrap_or_default();
+        keys.push(key.to_owned());
         let mut settings = lock(&self.settings);
-        if name.is_empty() {
+        if let Some((id, store)) = stored {
+            // A stored speaker's name lives in the store alone.
+            store.set_name(&id, Some(name));
+            keys.extend(store.find(&id).map(|stored| speakers::number_key(stored.n)));
+            keys.push(id);
+            for key in &keys {
+                settings.names.remove(key);
+            }
+        } else if name.is_empty() {
+            // An empty name clears every key the speaker goes by.
             for key in &keys {
                 settings.names.remove(key);
             }
@@ -1238,21 +1509,97 @@ impl Diarizer {
             settings.names.insert(key.to_owned(), name.to_owned());
         }
         drop(settings);
+        drop(state);
         self.obj().notify("speaker-names");
         true
     }
 
     fn merge_speakers(&self, keep: &str, drop: &str) -> bool {
-        let merged = lock(&self.state)
-            .registry
-            .as_mut()
-            .and_then(|registry| registry.merge(keep, drop));
+        let mut state = lock(&self.state);
+        let names = lock(&self.settings).names.clone();
+        let State {
+            registry, store, ..
+        } = &mut *state;
+        let merged = registry.as_mut().and_then(|registry| match store.as_mut() {
+            Some(store) => Self::merge_stored(registry, store, keep, drop),
+            None => registry.merge(keep, drop),
+        });
         if let Some((kept, dropped)) = merged {
             gst::info!(CAT, imp = self, "merged S{dropped} into S{kept}");
+            let saved = match (store.as_mut(), registry.as_ref()) {
+                (Some(store), Some(registry)) => {
+                    Self::fill_in_name(registry, store, &names, kept);
+                    Some(store.save(Some(Instant::now())))
+                }
+                _ => None,
+            };
+            std::mem::drop(state);
+            if let Some(saved) = saved {
+                self.report(saved);
+            }
             true
         } else {
             gst::warning!(CAT, imp = self, "cannot merge {drop} into {keep}");
             false
         }
+    }
+
+    /// Merges with stored speakers in play. A stored speaker outlasts a
+    /// session one, whichever is kept. A `keep` that is stored but not in
+    /// the session takes in the session speaker `drop`.
+    fn merge_stored(
+        registry: &mut Registry,
+        store: &mut Store,
+        keep: &str,
+        drop: &str,
+    ) -> Option<(u32, u32)> {
+        let Some(kept) = registry.find(keep) else {
+            let id = store.find(keep)?.id.clone();
+            let n = registry.find(drop)?.n;
+            return store
+                .adopt(registry, n, &id)
+                .then(|| (registry.current(n), n));
+        };
+        let kept = kept.id.clone();
+        let dropped = registry.find(drop)?.id.clone();
+        match (store.is_stored(&kept), store.is_stored(&dropped)) {
+            (true, true) if kept != dropped => {
+                let merged = registry.merge(keep, drop)?;
+                store.merge(&kept, &dropped);
+                Some(merged)
+            }
+            (false, true) => registry.merge(drop, keep),
+            _ => registry.merge(keep, drop),
+        }
+    }
+
+    fn forget_speaker(&self, key: &str) -> bool {
+        let mut state = lock(&self.state);
+        let State {
+            registry, store, ..
+        } = &mut *state;
+        let Some(store) = store.as_mut() else {
+            gst::warning!(CAT, imp = self, "forget-speaker needs profile-store");
+            return false;
+        };
+        let id = registry
+            .as_ref()
+            .and_then(|registry| registry.find(key))
+            .map(|speaker| speaker.id.clone());
+        let forgotten = match Self::stored_id(registry.as_ref(), store, key) {
+            Some(id) => store.forget(&id),
+            // Forgotten before, but not yet written: write again.
+            None => store.was_forgotten(id.as_deref().unwrap_or(key)),
+        };
+        if !forgotten {
+            gst::warning!(CAT, imp = self, "no stored speaker {key} to forget");
+            return false;
+        }
+        gst::info!(CAT, imp = self, "forgot stored speaker {key}");
+        // Until the file is written the voiceprint is still there; later
+        // writes try again.
+        let saved = store.save(None);
+        drop(state);
+        self.report(saved)
     }
 }

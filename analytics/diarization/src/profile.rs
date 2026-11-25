@@ -92,21 +92,26 @@ pub fn wespeaker_resnet34() -> Profile {
         // NaN below ten frames; half a second keeps clear of that.
         min_samples: 8_000,
         max_samples: 160_000,
-        // Matching was measured on cue clustering: 0.35 merged two speakers
-        // of a two-person recording whose different-speaker cosines reach
-        // 0.49, while 0.40 kept read-speech conversations as they were.
-        // Broadcast audio (stage 3) kept 0.40. Short
-        // matching was measured on broadcast audio: at 0.3, 79% of the
-        // short cues it names get the right speaker; at 0.2 it names nearly
-        // twice as many, but only 69% right. Halves were measured on broadcast
-        // audio too: at 0.2, held-out recordings got 38 extra speakers
-        // instead of 87, for 0.2 point of cues.
+        // Matching was measured on cue clustering: 0.35 merged two speakers of
+        // a two-person recording whose different-speaker cosines reach 0.49,
+        // while 0.40 kept read-speech conversations as they were. Broadcast
+        // audio (stage 3) kept 0.40. Short matching was measured on broadcast
+        // audio: at 0.3, 79% of the short cues it names get the right speaker;
+        // at 0.2 it names nearly twice as many, but only 69% right. Halves were
+        // measured on broadcast audio too: at 0.2, held-out recordings got 38
+        // extra speakers instead of 87, for 0.2 point of cues. Binding and
+        // updates were measured on broadcast audio, against profiles from the
+        // first half of each recording: the same speaker's profiles were at
+        // least 0.82 close, and other speakers' in the same recording reached
+        // 0.7 in 5 pairs of 941. A cue of 2 s or more was at least 0.65 close
+        // to its speaker's profile 94% of the time, and 0.34% of the time to
+        // another speaker's.
         thresholds: Thresholds {
             matching: 0.4,
             short_matching: 0.3,
             halves: 0.2,
-            bind: 0.6,
-            update: 0.6,
+            bind: 0.7,
+            update: 0.65,
         },
         checksums: vec![
             "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068".to_owned(),

@@ -39,6 +39,14 @@ pub struct Speaker {
     pub ms: u64,
 }
 
+impl Speaker {
+    /// The unit-length mean of the embeddings that refined the speaker.
+    #[must_use]
+    pub fn centroid(&self) -> &[f32] {
+        &self.centroid
+    }
+}
+
 /// What a cue was assigned.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Outcome {
@@ -74,14 +82,20 @@ pub fn number_key(n: u32) -> String {
     format!("S{n}")
 }
 
-fn parse_number_key(key: &str) -> Option<u32> {
+/// Whether `key` is `S{n}`.
+#[must_use]
+pub fn is_number_key(key: &str) -> bool {
+    parse_number_key(key).is_some()
+}
+
+pub(crate) fn parse_number_key(key: &str) -> Option<u32> {
     key.strip_prefix('S')
         .filter(|digits| digits.bytes().all(|b| b.is_ascii_digit()) && !digits.starts_with('0'))
         .and_then(|digits| digits.parse().ok())
         .filter(|&n| n > 0)
 }
 
-fn normalized(sum: &[f32]) -> Vec<f32> {
+pub(crate) fn normalized(sum: &[f32]) -> Vec<f32> {
     let norm = sum.iter().map(|v| v * v).sum::<f32>().sqrt();
     if norm > 0.0 {
         sum.iter().map(|v| v / norm).collect()
@@ -112,6 +126,33 @@ impl Registry {
     #[must_use]
     pub fn speakers(&self) -> &[Speaker] {
         &self.speakers
+    }
+
+    /// Numbers new speakers above `n`, which are taken elsewhere.
+    pub fn reserve(&mut self, n: u32) {
+        self.next_n = self.next_n.max(n.saturating_add(1));
+    }
+
+    /// Gives speaker `n` the number `to` and the id `id`, for a speaker
+    /// recognized as a stored one. Its old number and id still name it.
+    /// Returns `false` if `n` is unknown or `to` names another speaker.
+    pub fn bind(&mut self, n: u32, to: u32, id: &str) -> bool {
+        let n = self.current(n);
+        let taken =
+            to != n && (self.aliases.contains_key(&to) || self.speakers.iter().any(|s| s.n == to));
+        let Some(speaker) = self.speakers.iter_mut().find(|s| s.n == n) else {
+            return false;
+        };
+        if taken {
+            return false;
+        }
+        let old = std::mem::replace(&mut speaker.id, id.to_owned());
+        if to != n {
+            speaker.n = to;
+            self.aliases.insert(n, to);
+            self.retired.insert(n, old);
+        }
+        true
     }
 
     /// A short id, random per process, so ids of different sessions differ.

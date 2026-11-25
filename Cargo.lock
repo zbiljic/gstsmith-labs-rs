@@ -1332,6 +1332,7 @@ dependencies = [
  "gstreamer-check",
  "ort",
  "serde",
+ "serde_json",
  "sha2",
  "toml",
 ]

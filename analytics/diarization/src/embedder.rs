@@ -153,6 +153,8 @@ fn probe(len: usize) -> Vec<f32> {
 pub trait SegmentEmbedder: Send {
     /// The profile the model runs with.
     fn profile(&self) -> &Profile;
+    /// The SHA-256 of the model file, lowercase hex.
+    fn checksum(&self) -> &str;
     /// The L2-normalized embedding of one segment of mono PCM at the
     /// profile's sample rate.
     fn embed(&mut self, pcm: &[f32]) -> Result<Vec<f32>, Error>;
@@ -161,6 +163,10 @@ pub trait SegmentEmbedder: Send {
 impl SegmentEmbedder for Embedder {
     fn profile(&self) -> &Profile {
         Self::profile(self)
+    }
+
+    fn checksum(&self) -> &str {
+        Self::checksum(self)
     }
 
     fn embed(&mut self, pcm: &[f32]) -> Result<Vec<f32>, Error> {

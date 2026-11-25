@@ -73,7 +73,8 @@ audio branch is not counted, so keep that branch a plain `queue`.
    speaker, without refining it.
 
 Speakers are numbered `S1`, `S2`, … in order of appearance and keep their
-number for the session. Each also gets a random id.
+number for the session, unless recognized as a [stored
+speaker](#stored-speakers). Each also gets a random id.
 
 ### Output
 
@@ -126,6 +127,42 @@ playing:
   cues of either voice go to `keep`. `drop`'s number and id keep naming
   `keep`.
 
+### Stored speakers
+
+With `profile-store` set to a JSON file, speakers outlast the session: the
+file keeps each speaker's number, id, name and, per model, voice (the mean
+of its embeddings). It is written at most every 30 s while it changes and
+when the element stops, is readable only by its owner, and is locked to one
+element. Cues of a stored speaker have `known` set.
+
+- **Recognition.** A session speaker with 5 s of audio from 2 cues that is
+  at least `bind-threshold` close to a stored voice, and clearly closer to
+  it than to any other, becomes that stored speaker: it takes its number,
+  id and name.
+- **New speakers** are stored after 20 s of audio from 5 cues if no stored
+  voice is near.
+- **Voices learn** only from cues of at least 2 s that are close to them,
+  so no single session takes a voice over.
+- **Names** of stored speakers are kept in the file; `set-speaker-name`
+  and `speaker-names` change them. A name given before the speaker was
+  recognized does not replace a stored one. Names keyed by session numbers
+  are dropped from `speaker-names` when the element stops.
+- **Merges** of two stored speakers are stored. A stored speaker outlasts
+  a session one merged with it, even as `drop`. A stored `keep` that is not
+  in the session takes over `drop`, which also links a speaker to another
+  model.
+- **`forget-speaker(key) -> bool`** deletes a stored speaker, named by
+  `S{n}` or its id, and writes the file at once; it returns `false` if the
+  write failed. A forgotten voice heard again as a new speaker is stored
+  again.
+
+Each model keeps voices of its own: a speaker heard with another model is
+recognized only once merged by hand. A `custom` profile stores nothing.
+The voices are voiceprints, which many jurisdictions treat as biometric
+data: store them only with the speakers' consent. A speaker recorded
+through another microphone or room may score lower; lowering
+`bind-threshold` recognizes more of them, and also binds more strangers.
+
 ### Properties
 
 | Property | Default | Notes |
@@ -137,6 +174,7 @@ playing:
 | `match-threshold` | 0 | 0 uses the profile's (0.4 for `wespeaker-resnet34`) |
 | `short-match-threshold` | 0 | 0 uses the profile's (0.3 for `wespeaker-resnet34`). At `match-threshold` or above, short cues match like any other, so 1 turns it off |
 | `halves-threshold` | 0 | 0 uses the profile's (0.2 for `wespeaker-resnet34`); -1 turns the check off |
+| `bind-threshold` | 0 | 0 uses the profile's (0.7 for `wespeaker-resnet34`). See [Stored speakers](#stored-speakers) |
 | `min-new-duration` | 1500 | Milliseconds |
 | `min-update-duration` | 1000 | Milliseconds |
 | `max-speakers` | 0 | 0 is unlimited |
@@ -145,6 +183,7 @@ playing:
 | `label-mode` | `on-change` | `always` or `on-change`. Can be set while playing |
 | `unknown-label` | `""` | The prefix of a cue with an unknown speaker. Can be set while playing |
 | `audio-buffer-duration` | 60000 | Milliseconds; up to an hour, for a transcriber that only produces cues at the end. Audio takes about 230 MB per hour at 16 kHz |
+| `profile-store` | none | A JSON file that keeps speakers across runs; see [Stored speakers](#stored-speakers) |
 
 ### Measured
 
