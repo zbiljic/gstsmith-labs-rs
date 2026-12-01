@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::time::Instant;
 
 use anyhow::{Context as _, Result, ensure};
@@ -58,16 +59,23 @@ struct Fixture {
 }
 
 fn diarizer(properties: &[(&str, glib::Value)]) -> Result<Fixture> {
+    diarizer_with(
+        properties,
+        Arc::new(|| {
+            Box::new(Fake {
+                profile: profile::wespeaker_resnet34(),
+            })
+        }),
+    )
+}
+
+fn diarizer_with(properties: &[(&str, glib::Value)], model: super::Fixture) -> Result<Fixture> {
     gst::init()?;
     let element: super::super::Diarizer = glib::Object::new();
     for (name, value) in properties {
         element.set_property_from_value(name, value);
     }
-    *lock(&element.imp().fixture) = Some(Arc::new(|| {
-        Box::new(Fake {
-            profile: profile::wespeaker_resnet34(),
-        })
-    }));
+    *lock(&element.imp().fixture) = Some(model);
     let bus = gst::Bus::new();
     element.set_bus(Some(&bus));
     let mut audio = Harness::with_element(&element, Some("audio_sink"), None);
@@ -583,6 +591,43 @@ impl SegmentEmbedder for Picky {
 }
 
 #[test]
+fn a_model_error_is_posted_with_no_lock_held() -> Result<()> {
+    let mut f = diarizer_with(
+        &[],
+        Arc::new(|| {
+            Box::new(Picky {
+                fake: Fake {
+                    profile: profile::wespeaker_resnet34(),
+                },
+                below: usize::MAX,
+            })
+        }),
+    )?;
+    // A handler on the posting thread reads the element.
+    let read = Arc::new(AtomicUsize::new(0));
+    let (element, counted) = (f.element.downgrade(), Arc::clone(&read));
+    f.bus.set_sync_handler(move |_, message| {
+        if message.type_() == gst::MessageType::Error
+            && let Some(element) = element.upgrade()
+        {
+            let _list = element.property::<gst::Array>("stored-speakers");
+            counted.fetch_add(1, Ordering::Relaxed);
+        }
+        gst::BusSyncReply::Pass
+    });
+    push_audio(&mut f.audio, 0, 3000, A)?;
+    let mut buffer = gst::Buffer::from_slice(b"one".to_vec());
+    {
+        let buffer = buffer.get_mut().context("writable")?;
+        buffer.set_pts(gst::ClockTime::from_mseconds(200));
+        buffer.set_duration(gst::ClockTime::from_mseconds(2600));
+    }
+    ensure!(f.text.push(buffer) == Err(gst::FlowError::Error));
+    ensure!(read.load(Ordering::Relaxed) == 1);
+    Ok(())
+}
+
+#[test]
 fn halves_report_a_failing_model_but_not_a_short_half() -> Result<()> {
     let two = |samples: usize| {
         let mut pcm = vec![A; samples / 2];
@@ -628,6 +673,34 @@ fn a_cue_of_two_voices_starts_no_speaker() -> Result<()> {
     Ok(())
 }
 
+/// `stored-speakers` as numbers, names and whether present.
+fn stored(element: &super::super::Diarizer) -> Result<Vec<(u32, Option<String>, bool)>> {
+    element
+        .property::<gst::Array>("stored-speakers")
+        .iter()
+        .map(|value| {
+            let speaker = value.get::<gst::Structure>()?;
+            ensure!(speaker.get::<String>("id")?.len() == 8);
+            Ok((
+                speaker.get("n")?,
+                speaker.get_optional("name")?,
+                speaker.get("present")?,
+            ))
+        })
+        .collect()
+}
+
+/// Counts the notifications of `stored-speakers`, reading it in each.
+fn count_stored(element: &super::super::Diarizer) -> Arc<AtomicUsize> {
+    let count = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&count);
+    element.connect_notify(Some("stored-speakers"), move |element, _| {
+        let _list = element.property::<gst::Array>("stored-speakers");
+        counted.fetch_add(1, Ordering::Relaxed);
+    });
+    count
+}
+
 #[test]
 fn stored_speakers_return_after_a_restart() -> Result<()> {
     let dir = std::env::temp_dir().join(format!("diarizer-store-{}", std::process::id()));
@@ -638,22 +711,37 @@ fn stored_speakers_return_after_a_restart() -> Result<()> {
 
     // 24.5 s of A in five cues: enough to store.
     let mut f = diarizer(&[("profile-store", store.to_value())])?;
+    let notified = count_stored(&f.element);
     push_audio(&mut f.audio, 0, 25_000, A)?;
     let mut known = Vec::new();
     for i in 0..5 {
+        ensure!(stored(&f.element)?.is_empty());
         known.push(cue(&mut f.text, i * 5000, i * 5000 + 4900, "a")?.1.known);
     }
     ensure!(known == [false, false, false, false, true], "{known:?}");
+    ensure!(stored(&f.element)? == [(1, None, true)]);
+    let names = gst::Structure::builder("names").field("S1", "Jack").build();
+    f.element.set_property("speaker-names", &names);
+    ensure!(stored(&f.element)? == [(1, Some("Jack".to_owned()), true)]);
     ensure!(
         f.element
             .emit_by_name::<bool>("set-speaker-name", &[&"S1", &"Lousma"])
     );
+    ensure!(stored(&f.element)? == [(1, Some("Lousma".to_owned()), true)]);
+    ensure!(notified.load(Ordering::Relaxed) == 3);
+    f.element.set_state(gst::State::Null)?;
+    ensure!(stored(&f.element)?.is_empty() && notified.load(Ordering::Relaxed) == 4);
+    // Listed from the start, and not heard yet.
+    f.element.set_state(gst::State::Paused)?;
+    ensure!(stored(&f.element)? == [(1, Some("Lousma".to_owned()), false)]);
+    ensure!(notified.load(Ordering::Relaxed) == 5);
     f.element.set_state(gst::State::Null)?;
     drop(f);
     let text = std::fs::read_to_string(&path)?;
     ensure!(text.contains(r#""n":1,"name":"Lousma""#), "{text}");
 
     let mut f = diarizer(&[("profile-store", store.to_value())])?;
+    let notified = count_stored(&f.element);
     // A second element cannot use the same store.
     let other: super::super::Diarizer = glib::Object::builder()
         .property("profile-store", &store)
@@ -689,7 +777,11 @@ fn stored_speakers_return_after_a_restart() -> Result<()> {
         "{speakers:?}"
     );
     ensure!(speaker_changes(&mut f.text) == ["S2", "S3", "Lousma"]);
+    // Recognized at the third cue; B has too little audio to be stored.
+    ensure!(stored(&f.element)? == [(1, Some("Lousma".to_owned()), true)]);
+    ensure!(notified.load(Ordering::Relaxed) == 1);
     ensure!(f.element.emit_by_name::<bool>("forget-speaker", &[&"S1"]));
+    ensure!(stored(&f.element)?.is_empty() && notified.load(Ordering::Relaxed) == 2);
     ensure!(!f.element.emit_by_name::<bool>("forget-speaker", &[&"S1"]));
     let (text, document) = cue(&mut f.text, 24_000, 24_900, "a")?;
     ensure!(!document.known && document.label.as_deref() == Some("S1"));

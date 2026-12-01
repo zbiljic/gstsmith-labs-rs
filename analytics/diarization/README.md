@@ -135,6 +135,10 @@ of its embeddings). It is written at most every 30 s while it changes and
 when the element stops, is readable only by its owner, and is locked to one
 element. Cues of a stored speaker have `known` set.
 
+While the element runs, the read-only `stored-speakers` lists them, a
+structure each: `id`, `n`, `name` if the speaker has one, and `present`,
+whether it was heard in this session. It notifies when the list changes.
+
 - **Recognition.** A session speaker with 5 s of audio from 2 cues that is
   at least `bind-threshold` close to a stored voice, and clearly closer to
   it than to any other, becomes that stored speaker: it takes its number,
@@ -184,6 +188,7 @@ through another microphone or room may score lower; lowering
 | `unknown-label` | `""` | The prefix of a cue with an unknown speaker. Can be set while playing |
 | `audio-buffer-duration` | 60000 | Milliseconds; up to an hour, for a transcriber that only produces cues at the end. Audio takes about 230 MB per hour at 16 kHz |
 | `profile-store` | none | A JSON file that keeps speakers across runs; see [Stored speakers](#stored-speakers) |
+| `stored-speakers` | empty | Read-only: the speakers of `profile-store` while the element runs |
 
 ### Measured
 
