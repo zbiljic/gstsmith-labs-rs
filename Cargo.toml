@@ -48,7 +48,7 @@ ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "
 pango = "0.22.9"
 pangocairo = "0.22.9"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 sha2 = "0.11.2"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
