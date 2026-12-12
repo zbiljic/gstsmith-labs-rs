@@ -33,6 +33,7 @@ gst-video = { workspace = true, features = ["v1_28"] }
 image = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+transcription = { path = "../../utils/transcription" }
 
 [features]
 static = []

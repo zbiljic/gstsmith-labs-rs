@@ -1,0 +1,17 @@
+[package]
+name = "transcription"
+version = { workspace = true }
+description = "The shared half of GStreamer speech-to-text elements: rolling windows, stitching and cues."
+authors = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+license = { workspace = true }
+readme = "README.md"
+repository = { workspace = true }
+publish = false
+
+[dependencies]
+gst = { workspace = true }
+
+[lints]
+workspace = true

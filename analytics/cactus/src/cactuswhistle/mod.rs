@@ -13,7 +13,6 @@ use gst::glib;
 use gst::prelude::*;
 
 mod imp;
-mod stitch;
 mod transcriber;
 
 glib::wrapper! {

@@ -14,6 +14,7 @@ members = [
     "utils/analytics-meta/fixtures/plugin-b",
     "utils/cactus",
     "utils/cactus-sys",
+    "utils/transcription",
     "utils/wall-geometry",
     "video/wallwarp",
 ]

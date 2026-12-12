@@ -25,6 +25,9 @@ pub struct Word {
     pub text: String,
     pub start_ms: i64,
     pub end_ms: i64,
+    /// Written right after the word before it, with no space, as the
+    /// model's text has it (Chinese and Japanese pieces, digits).
+    pub joined: bool,
 }
 
 /// Cue boundaries, in milliseconds and characters.
@@ -52,6 +55,7 @@ impl Default for Limits {
 impl Limits {
     /// How long after its first word a cue can stay open: up to its longest
     /// duration, or just under it and then a pause.
+    #[must_use]
     pub fn max_open_ms(&self) -> i64 {
         self.max_duration_ms + self.max_pause_ms
     }
@@ -69,6 +73,7 @@ pub struct Cue {
 /// short phrases such as "Thank you." in noise, crammed into a step or two;
 /// people say at most about six words a second. `max_rate` 0 never drops.
 /// Words are counted between spaces, so a stray punctuation token counts.
+#[must_use]
 pub fn too_fast(cue: &Cue, max_rate: u32) -> bool {
     let words = cue.text.split_whitespace().count();
     let duration_ms = (cue.end_ms - cue.start_ms).max(80);
@@ -81,6 +86,7 @@ pub fn too_fast(cue: &Cue, max_rate: u32) -> bool {
 }
 
 /// Groups time-ordered words into cues.
+#[must_use]
 pub fn group(words: &[Word], limits: Limits) -> Vec<Cue> {
     let mut cues = Vec::new();
     let mut current: Option<Cue> = None;
@@ -88,7 +94,10 @@ pub fn group(words: &[Word], limits: Limits) -> Vec<Cue> {
         if let Some(cue) = current.take() {
             if word.start_ms - cue.end_ms > limits.max_pause_ms
                 || word.end_ms - cue.start_ms > limits.max_duration_ms
-                || cue.text.chars().count() + 1 + word.text.chars().count() > limits.max_chars
+                || cue.text.chars().count()
+                    + usize::from(spaced(&cue.text, word))
+                    + word.text.chars().count()
+                    > limits.max_chars
             {
                 cues.push(cue);
             } else {
@@ -100,7 +109,7 @@ pub fn group(words: &[Word], limits: Limits) -> Vec<Cue> {
             end_ms: word.end_ms,
             text: String::new(),
         });
-        if !cue.text.is_empty() {
+        if !cue.text.is_empty() && spaced(&cue.text, word) {
             cue.text.push(' ');
         }
         cue.text.push_str(&word.text);
@@ -113,9 +122,32 @@ pub fn group(words: &[Word], limits: Limits) -> Vec<Cue> {
     cues
 }
 
+#[must_use]
 pub fn ends_sentence(text: &str) -> bool {
-    text.trim_end_matches(['"', '\'', ')', '»', '”', '’'])
-        .ends_with(['.', '?', '!', '…'])
+    text.trim_end_matches(['"', '\'', ')', '»', '”', '’', '」', '』'])
+        .ends_with(['.', '?', '!', '…', '。', '？', '！'])
+}
+
+/// Chinese characters, kana and their punctuation, which are written
+/// without spaces between words.
+fn unspaced(c: char) -> bool {
+    matches!(c as u32,
+        0x3000..=0x30FF
+        | 0x31F0..=0x31FF
+        | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF
+        | 0xF900..=0xFAFF
+        | 0xFF00..=0xFFEF
+        | 0x20000..=0x2FA1F)
+}
+
+/// Whether a space goes between `before` and `word`: not when the model
+/// joined the word to the one before, and not next to Chinese or Japanese,
+/// which are written without spaces.
+fn spaced(before: &str, word: &Word) -> bool {
+    !(word.joined
+        || before.chars().next_back().is_some_and(unspaced)
+        || word.text.chars().next().is_some_and(unspaced))
 }
 
 /// Compares two transcriptions of a word, ignoring case and punctuation.
@@ -169,6 +201,7 @@ pub struct Stitcher {
 }
 
 impl Stitcher {
+    #[must_use]
     pub fn new(context_ms: i64, holdback_ms: i64, max_pending_ms: i64, limits: Limits) -> Self {
         Self {
             context_ms,
@@ -186,6 +219,7 @@ impl Stitcher {
 
     /// Words ending within this much before the commit point wait until two
     /// consecutive windows transcribe them alike.
+    #[must_use]
     pub fn with_agreement_ms(mut self, agreement_ms: i64) -> Self {
         self.agreement_ms = agreement_ms;
         self
@@ -193,6 +227,7 @@ impl Stitcher {
 
     /// For final words, such as the engine stream's: none is held back or
     /// dropped, and a window's end only says how far silence is settled.
+    #[must_use]
     pub fn trusted(limits: Limits) -> Self {
         Self {
             trusted: true,
@@ -201,16 +236,19 @@ impl Stitcher {
     }
 
     /// Everything before this time has been committed.
+    #[must_use]
     pub fn committed_until(&self) -> i64 {
         self.committed_until
     }
 
     /// Where the next window starts, to include the configured context.
+    #[must_use]
     pub fn context_start(&self) -> i64 {
         (self.committed_until - self.context_ms).max(0)
     }
 
     /// The start of the open cue, before which no cue can follow.
+    #[must_use]
     pub fn open_since(&self) -> Option<i64> {
         self.open.first().map(|word| word.start_ms)
     }
@@ -319,6 +357,7 @@ mod tests {
             text: text.into(),
             start_ms,
             end_ms,
+            joined: false,
         }
     }
 
@@ -387,6 +426,60 @@ mod tests {
             group(&words, Limits::default())
                 .iter()
                 .all(|cue| cue.text.chars().count() <= 84)
+        );
+    }
+
+    #[test]
+    fn joins_chinese_and_japanese_without_spaces() {
+        let word = |text: &str, start_ms| Word {
+            text: text.into(),
+            start_ms,
+            end_ms: start_ms + 300,
+            joined: false,
+        };
+        let cues = group(
+            &[
+                word("今日は", 0),
+                word("いい", 300),
+                word("天気です。", 600),
+                word("第", 3000),
+                word("3", 3300),
+                word("章", 3600),
+                word("OK", 6000),
+                word("then", 6300),
+            ],
+            Limits::default(),
+        );
+        let texts: Vec<_> = cues.iter().map(|cue| cue.text.as_str()).collect();
+        assert_eq!(texts, ["今日はいい天気です。", "第3章", "OK then"]);
+        // Only the spaces the cue will hold count towards its length.
+        let limits = Limits {
+            max_chars: 4,
+            ..Limits::default()
+        };
+        let texts: Vec<_> = group(&[word("今日", 0), word("天気", 300)], limits)
+            .into_iter()
+            .map(|cue| cue.text)
+            .collect();
+        assert_eq!(texts, ["今日天気"]);
+        // Digits the tokenizer split, joined as the model's text has them.
+        let joined = |text: &str, start_ms| Word {
+            joined: true,
+            ..word(text, start_ms)
+        };
+        let cues = group(
+            &[
+                word("今天是", 0),
+                joined("20", 300),
+                joined("2", 400),
+                joined("6", 500),
+                joined("年", 600),
+            ],
+            Limits::default(),
+        );
+        assert_eq!(
+            cues.first().map(|cue| cue.text.as_str()),
+            Some("今天是2026年")
         );
     }
 

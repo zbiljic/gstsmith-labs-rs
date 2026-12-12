@@ -1361,6 +1361,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "transcription",
 ]
 
 [[package]]
@@ -3600,6 +3601,13 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
+]
+
+[[package]]
+name = "transcription"
+version = "0.1.0"
+dependencies = [
+ "gstreamer",
 ]
 
 [[package]]

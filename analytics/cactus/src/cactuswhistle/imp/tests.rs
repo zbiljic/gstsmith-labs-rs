@@ -1,6 +1,8 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use anyhow::{Context as _, Result, ensure};
+use transcription::{ms_sample, sample_ms};
 
 use super::*;
 
@@ -17,6 +19,10 @@ const AUDIO_MS: i64 = 9000;
 const START: gst::ClockTime = gst::ClockTime::from_seconds(10);
 /// Samples carry their own index, so the fake knows where a window starts.
 const INDEX_SCALE: f32 = 16_777_216.0;
+
+fn seconds(ms: i64) -> f64 {
+    f64::from(i32::try_from(ms).unwrap_or(i32::MAX)) / 1000.0
+}
 
 #[derive(Default)]
 struct Calls {

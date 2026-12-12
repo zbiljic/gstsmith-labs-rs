@@ -1,8 +1,7 @@
 //! The engine behind `cactuswhistle`, replaceable by a fixture in tests.
 
 use serde::Deserialize;
-
-use super::stitch::Word;
+use transcription::Transcript;
 
 /// What one transcription request asks for besides the audio.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -148,33 +147,7 @@ struct Raw {
     received: f64,
 }
 
-/// A parsed transcription. Silence has no words and an empty language.
-#[derive(Debug, Default, PartialEq)]
-pub struct Transcript {
-    pub language: String,
-    /// Times are milliseconds from the first sample of the request, or of
-    /// the stream.
-    pub words: Vec<Word>,
-    /// A stream's unconfirmed tail.
-    pub pending: String,
-    /// The stream's audio so far, in milliseconds.
-    pub received_ms: i64,
-}
-
-/// Whistle reports times in seconds with two decimals.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "rounded and clamped to a day first"
-)]
-fn milliseconds(seconds: f64) -> i64 {
-    let ms = (seconds * 1000.0).round();
-    if ms.is_finite() {
-        ms.clamp(0.0, 86_400_000.0) as i64
-    } else {
-        0
-    }
-}
-
+/// Parses the engine JSON of one transcription or stream step.
 pub fn parse(json: &str) -> Result<Transcript, String> {
     let raw: Raw =
         serde_json::from_str(json).map_err(|err| format!("parsing the transcription: {err}"))?;
@@ -182,21 +155,43 @@ pub fn parse(json: &str) -> Result<Transcript, String> {
         language: raw.language,
         words: raw
             .words
-            .into_iter()
-            .map(|word| Word {
-                text: word.word.trim().to_owned(),
-                start_ms: milliseconds(word.start),
-                end_ms: milliseconds(word.end).max(milliseconds(word.start)),
-            })
-            .filter(|word| !word.text.is_empty())
+            .iter()
+            .filter_map(|word| transcription::word(&word.word, word.start, word.end))
             .collect(),
         pending: raw.pending.trim().to_owned(),
-        received_ms: milliseconds(raw.received),
+        received_ms: transcription::milliseconds(raw.received),
     })
+}
+
+/// An engine with the request every window sends, as the runner's
+/// transcriber.
+pub struct Whistle {
+    pub engine: Box<dyn Transcriber>,
+    pub request: Request,
+}
+
+impl transcription::Transcriber for Whistle {
+    fn transcribe(&mut self, pcm: &[f32]) -> Result<Transcript, String> {
+        parse(&self.engine.transcribe(pcm, &self.request)?)
+    }
+
+    fn stream(&mut self, pcm: &[f32], last: bool) -> Result<Vec<Transcript>, String> {
+        self.engine
+            .stream(pcm, &self.request, last)?
+            .iter()
+            .map(|json| parse(json))
+            .collect()
+    }
+
+    fn reset_stream(&mut self) {
+        self.engine.reset_stream();
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use transcription::stitch::Word;
+
     use super::*;
 
     #[test]
@@ -212,12 +207,14 @@ mod tests {
                 Word {
                     text: "The".into(),
                     start_ms: 0,
-                    end_ms: 240
+                    end_ms: 240,
+                    joined: false,
                 },
                 Word {
                     text: "quick.".into(),
                     start_ms: 240,
-                    end_ms: 240
+                    end_ms: 240,
+                    joined: false,
                 }
             ]
         );
