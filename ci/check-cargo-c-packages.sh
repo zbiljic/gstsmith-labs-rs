@@ -38,11 +38,11 @@ packages=(
   "gst-plugin-usls|gstusls|usls|uslsobjectdetect uslssegment"
   "gst-plugin-jsontap|gstjsontap|jsontap|jsontap"
   "gst-plugin-ptssampler|gstptssampler|ptssampler|ptssampler"
+  "gst-plugin-standbysrc|gststandbysrc|standbysrc|standbysrc"
   "gst-plugin-wallwarp|gstwallwarp|wallwarp|wallwarp"
 )
 
-# Optional explicit package selection keeps NALSense, wallwarp and
-# dynamiccompositor validation on GStreamer 1.24.
+# Select individual packages for validation on GStreamer 1.24.
 if (( $# > 0 )); then
   selected=()
   for requested in "$@"; do

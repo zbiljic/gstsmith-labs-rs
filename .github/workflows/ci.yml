@@ -40,6 +40,8 @@ jobs:
     name: Run Checks
     runs-on: ${{ vars.RUNNER || 'ubuntu-26.04' }}
     timeout-minutes: 30
+    env:
+      STANDBYSRC_PYTHON: /usr/bin/python3
 
     steps:
       - name: Checkout
@@ -50,6 +52,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             ffmpeg \
+            fonts-dejavu-core python3-cairo python3-gst-1.0 \
             gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-bad \
             gstreamer1.0-libav \
@@ -112,6 +115,7 @@ jobs:
           gst-inspect-1.0 diarization
           gst-inspect-1.0 diarizer
           gst-inspect-1.0 dynamiccompositor
+          gst-inspect-1.0 standbysrc
           gst-inspect-1.0 nalsense
           gst-inspect-1.0 nalsenseactivity
           gst-inspect-1.0 nalsensereplay
@@ -185,9 +189,11 @@ jobs:
           gst-inspect-1.0 nalsensereplay
 
   wallwarp-gstreamer-124:
-    name: Check wallwarp and dynamiccompositor on GStreamer 1.24
+    name: Check wallwarp, dynamiccompositor and standbysrc on GStreamer 1.24
     runs-on: ${{ vars.RUNNER_UBUNTU_2404 || 'ubuntu-24.04' }}
     timeout-minutes: 30
+    env:
+      STANDBYSRC_PYTHON: /usr/bin/python3
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -195,7 +201,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gstreamer1.0-plugins-base gstreamer1.0-tools libbz2-dev libssl-dev \
+            fonts-dejavu-core python3-cairo python3-gst-1.0 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-bad gstreamer1.0-tools \
+            libbz2-dev libssl-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
           pkg-config --atleast-version=1.24 gstreamer-1.0
           pkg-config --max-version=1.25.99 gstreamer-1.0
@@ -215,15 +223,21 @@ jobs:
           cargo test --locked -p gst-plugin-dynamiccompositor --all-targets
           cargo clippy --locked -p gst-plugin-dynamiccompositor --all-targets -- -D warnings
           cargo build --locked -p gst-plugin-dynamiccompositor
-      - name: Validate wallwarp and dynamiccompositor cargo-c packages
+      - name: Test, lint and build standbysrc independently
+        run: |
+          cargo test --locked -p gst-plugin-standbysrc --all-targets
+          cargo clippy --locked -p gst-plugin-standbysrc --all-targets -- -D warnings
+          cargo build --locked -p gst-plugin-standbysrc
+      - name: Validate wallwarp, dynamiccompositor and standbysrc cargo-c packages
         if: inputs.extended
-        run: ci/check-cargo-c-packages.sh gst-plugin-wallwarp gst-plugin-dynamiccompositor
-      - name: Inspect wallwarp and dynamiccompositor
+        run: ci/check-cargo-c-packages.sh gst-plugin-wallwarp gst-plugin-dynamiccompositor gst-plugin-standbysrc
+      - name: Inspect wallwarp, dynamiccompositor and standbysrc
         env:
           GST_PLUGIN_PATH: ${{ github.workspace }}/target/debug
         run: |
           gst-inspect-1.0 wallwarp
           gst-inspect-1.0 dynamiccompositor
+          gst-inspect-1.0 standbysrc
 
   usls-coreml:
     name: Check optional CoreML build on macOS
