@@ -29,6 +29,11 @@ are being established before promotion to
       text cues, in rolling windows or with the engine's streaming
       transcriber.
 
+  - [`cohere`](analytics/cohere/): Speech to text with Cohere Transcribe
+    models, experimental.
+    - `coheretranscriber`: Transcribe speech into timed text cues in rolling
+      windows, on libtorch or MLX.
+
   - [`diarization`](analytics/diarization/): Speaker diarization for
     transcription cues.
     - `diarizer`: Label timed text cues with who spoke them, using a speaker

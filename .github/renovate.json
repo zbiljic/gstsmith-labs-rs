@@ -44,6 +44,12 @@
       "prCreation": "status-success"
     },
     {
+      "description": ["Update tch only with cohere-transcribe-rs, which links the same libtorch bindings"],
+      "matchManagers": ["cargo"],
+      "matchDepNames": ["tch"],
+      "enabled": false
+    },
+    {
       "description": ["Update ort only with usls"],
       "matchManagers": ["cargo"],
       "matchDepNames": ["ort"],

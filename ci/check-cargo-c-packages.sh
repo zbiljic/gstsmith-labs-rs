@@ -30,6 +30,7 @@ pc_dir="$libdir/pkgconfig"
 # Cargo package | cargo-c library/.pc stem | GStreamer plugin | element names
 packages=(
   "gst-plugin-cactus|gstcactus|cactus|cactusmirage cactuswhistle"
+  "gst-plugin-cohere|gstcohere|cohere|coheretranscriber"
   "gst-plugin-diarization|gstdiarization|diarization|diarizer"
   "gst-plugin-nalsense|gstnalsense|nalsense|nalsenseactivity nalsensereplay"
   "gst-plugin-relationmeta|gstrelationmeta|relationmeta|relationmetaevents relationmetaoverlay relationmetatap"

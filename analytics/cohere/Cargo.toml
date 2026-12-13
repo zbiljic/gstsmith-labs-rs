@@ -1,0 +1,60 @@
+[package]
+name = "gst-plugin-cohere"
+version = { workspace = true }
+description = "GStreamer speech to text with Cohere Transcribe 2.0 models."
+authors = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+license = { workspace = true }
+readme = "README.md"
+repository = { workspace = true }
+
+[package.metadata.capi]
+min_version = "0.9.21"
+
+[package.metadata.capi.header]
+enabled = false
+
+[package.metadata.capi.library]
+install_subdir = "gstreamer-1.0"
+versioning = false
+import_library = false
+
+[package.metadata.capi.pkg_config]
+requires_private = "gstreamer-1.0 >= 1.28, gobject-2.0, glib-2.0, gmodule-2.0"
+
+[dependencies]
+gst = { workspace = true, features = ["v1_28"] }
+transcription = { path = "../../utils/transcription" }
+
+# The model runs only in builds with RUSTFLAGS="--cfg cohere": on libtorch
+# on Linux (set LIBTORCH and LIBTORCH_BYPASS_VERSION_CHECK=1 to build, and
+# put its lib/ on LD_LIBRARY_PATH to run), on MLX on macOS. Not a feature,
+# so --all-features builds need neither; without it the element is there
+# but cannot start.
+[target.'cfg(all(cohere, not(target_os = "macos")))'.dependencies]
+cohere-transcribe-rs = { workspace = true, features = ["tch-backend"] }
+tch = { workspace = true }
+
+[target.'cfg(all(cohere, target_os = "macos"))'.dependencies]
+cohere-transcribe-rs = { workspace = true, features = ["mlx"] }
+
+[features]
+static = []
+capi = []
+doc = []
+
+[lib]
+name = "gstcohere"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dev-dependencies]
+anyhow = { workspace = true }
+gst-check = { workspace = true }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+gst-plugin-version-helper = { workspace = true }

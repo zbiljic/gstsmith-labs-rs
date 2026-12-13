@@ -2,6 +2,19 @@
 db-urls = ["https://github.com/rustsec/advisory-db"]
 unmaintained = "workspace"
 yanked = "deny"
+# tch, the libtorch bindings of the Cohere plugin, links zip 0.6 and zstd
+# for its .npz and .ot weight files. The plugin loads safetensors only and
+# never opens an archive, so the extraction and decompression advisories
+# do not reach it.
+ignore = [
+    { id = "RUSTSEC-2026-0367", reason = "zip extraction; tch archives are never opened" },
+    { id = "RUSTSEC-2026-0368", reason = "zip extraction; tch archives are never opened" },
+    { id = "RUSTSEC-2026-0369", reason = "zip extraction; tch archives are never opened" },
+    { id = "RUSTSEC-2026-0403", reason = "zstd streaming decompression; tch archives are never opened" },
+    { id = "RUSTSEC-2026-0429", reason = "zip extraction; tch archives are never opened" },
+    { id = "RUSTSEC-2026-0545", reason = "zip AES entries; tch archives are never opened" },
+    { id = "RUSTSEC-2026-0548", reason = "zip stream extraction; tch archives are never opened" },
+]
 
 [licenses]
 allow = [
@@ -32,6 +45,15 @@ allow = ["BSD-2-Clause"]
 
 [[licenses.exceptions]]
 name = "v_frame"
+allow = ["BSD-2-Clause"]
+
+# Verified notices in the zip dependency of tch (Cohere plugin).
+[[licenses.exceptions]]
+name = "constant_time_eq"
+allow = ["CC0-1.0"]
+
+[[licenses.exceptions]]
+name = "zstd-sys"
 allow = ["BSD-2-Clause"]
 
 # Verified BSD 2-Clause notice in the Kornia AprilTag transitive dependency.
