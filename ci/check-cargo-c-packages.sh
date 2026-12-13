@@ -32,6 +32,7 @@ packages=(
   "gst-plugin-cactus|gstcactus|cactus|cactusmirage cactuswhistle"
   "gst-plugin-cohere|gstcohere|cohere|coheretranscriber"
   "gst-plugin-diarization|gstdiarization|diarization|diarizer"
+  "gst-plugin-dynamiccompositor|gstdynamiccompositor|dynamiccompositor|dynamiccompositor"
   "gst-plugin-nalsense|gstnalsense|nalsense|nalsenseactivity nalsensereplay"
   "gst-plugin-relationmeta|gstrelationmeta|relationmeta|relationmetaevents relationmetaoverlay relationmetatap"
   "gst-plugin-usls|gstusls|usls|uslsobjectdetect uslssegment"
@@ -40,8 +41,8 @@ packages=(
   "gst-plugin-wallwarp|gstwallwarp|wallwarp|wallwarp"
 )
 
-# Optional explicit package selection keeps NALSense and wallwarp validation on
-# GStreamer 1.24.
+# Optional explicit package selection keeps NALSense, wallwarp and
+# dynamiccompositor validation on GStreamer 1.24.
 if (( $# > 0 )); then
   selected=()
   for requested in "$@"; do

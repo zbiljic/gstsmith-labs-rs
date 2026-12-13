@@ -111,6 +111,7 @@ jobs:
           gst-inspect-1.0 coheretranscriber
           gst-inspect-1.0 diarization
           gst-inspect-1.0 diarizer
+          gst-inspect-1.0 dynamiccompositor
           gst-inspect-1.0 nalsense
           gst-inspect-1.0 nalsenseactivity
           gst-inspect-1.0 nalsensereplay
@@ -184,7 +185,7 @@ jobs:
           gst-inspect-1.0 nalsensereplay
 
   wallwarp-gstreamer-124:
-    name: Check wallwarp on GStreamer 1.24
+    name: Check wallwarp and dynamiccompositor on GStreamer 1.24
     runs-on: ${{ vars.RUNNER_UBUNTU_2404 || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -209,13 +210,20 @@ jobs:
           cargo test --locked -p wall-geometry -p gst-plugin-wallwarp --all-targets
           cargo clippy --locked -p wall-geometry -p gst-plugin-wallwarp --all-targets -- -D warnings
           cargo build --locked -p gst-plugin-wallwarp
-      - name: Validate wallwarp cargo-c package
+      - name: Test, lint and build dynamiccompositor independently
+        run: |
+          cargo test --locked -p gst-plugin-dynamiccompositor --all-targets
+          cargo clippy --locked -p gst-plugin-dynamiccompositor --all-targets -- -D warnings
+          cargo build --locked -p gst-plugin-dynamiccompositor
+      - name: Validate wallwarp and dynamiccompositor cargo-c packages
         if: inputs.extended
-        run: ci/check-cargo-c-packages.sh gst-plugin-wallwarp
-      - name: Inspect wallwarp
+        run: ci/check-cargo-c-packages.sh gst-plugin-wallwarp gst-plugin-dynamiccompositor
+      - name: Inspect wallwarp and dynamiccompositor
         env:
           GST_PLUGIN_PATH: ${{ github.workspace }}/target/debug
-        run: gst-inspect-1.0 wallwarp
+        run: |
+          gst-inspect-1.0 wallwarp
+          gst-inspect-1.0 dynamiccompositor
 
   usls-coreml:
     name: Check optional CoreML build on macOS
