@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<defs>
+  <radialGradient id="sky" cx=".52" cy=".38" r=".66">
+    <stop stop-color="#36205d"/><stop offset=".32" stop-color="#171438"/><stop offset=".8" stop-color="#080a1b"/><stop offset="1" stop-color="#060816"/>
+  </radialGradient>
+  <linearGradient id="line">
+    <stop stop-color="#744aff" stop-opacity="0"/><stop offset=".32" stop-color="#ae8bff"/><stop offset=".7" stop-color="#fc99b2"/><stop offset="1" stop-color="#de388d" stop-opacity="0"/>
+  </linearGradient>
+</defs>
+<rect width="1280" height="720" fill="url(#sky)"/>
+<g stroke="url(#line)" stroke-width="1" fill="none" opacity=".23" transform="translate(640 276)">
+  <ellipse rx="562" ry="82" transform="rotate(-17)"/>
+  <ellipse rx="572" ry="86" transform="rotate(-20)"/>
+  <ellipse rx="577" ry="92" transform="rotate(-24)"/>
+  <ellipse rx="570" ry="100" transform="rotate(-29)"/>
+</g>
+{motion}
+<g font-family="Helvetica Neue,Helvetica,sans-serif" text-anchor="middle">
+  <text x="640" y="539" font-size="49" font-weight="bold" letter-spacing="-1" fill="#f5f0ff">{title}</text>
+</g>
+</svg>

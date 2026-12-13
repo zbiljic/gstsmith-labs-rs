@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<defs>
+  <radialGradient id="space">
+    <stop stop-color="#322738"/><stop offset=".5" stop-color="#131522"/><stop offset="1" stop-color="#03050c"/>
+  </radialGradient>
+  <radialGradient id="corona">
+    <stop offset=".25" stop-color="#ff7523" stop-opacity=".7"/><stop offset=".46" stop-color="#ce5417" stop-opacity=".27"/><stop offset="1" stop-color="#86312d" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="flare">
+    <stop stop-color="#ffefd1"/><stop offset=".18" stop-color="#ffb855" stop-opacity=".7"/><stop offset=".55" stop-color="#ff6021" stop-opacity=".25"/><stop offset="1" stop-color="#fa4021" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="rim">
+    <stop offset=".7" stop-color="#010106"/><stop offset=".85" stop-color="#0e0608"/>
+    <stop offset=".901" stop-color="#461c09"/><stop offset=".915" stop-color="#ffb765"/>
+    <stop offset=".923" stop-color="#fffadc"/><stop offset=".933" stop-color="#c66723"/>
+    <stop offset=".965" stop-color="#32100a"/><stop offset="1" stop-color="#150809"/>
+  </radialGradient>
+  <linearGradient id="disk" gradientUnits="userSpaceOnUse" x1="-490" x2="490">
+    <stop stop-color="#9f4324" stop-opacity="0"/><stop offset=".25" stop-color="#ff9024" stop-opacity=".45"/>
+    <stop offset=".36" stop-color="#fff4c1"/><stop offset=".48" stop-color="#ffe194" stop-opacity=".68"/>
+    <stop offset=".64" stop-color="#ff761a" stop-opacity=".52"/><stop offset="1" stop-color="#ae3127" stop-opacity="0"/>
+  </linearGradient>
+</defs>
+<rect width="1280" height="720" fill="#03050c"/>
+<ellipse cx="640" cy="266" rx="790" ry="321" fill="url(#space)"/>
+{motion}
+<g transform="translate(640 268) rotate(-10)">
+  <ellipse cy="11" rx="580" ry="8" opacity=".23" fill="url(#flare)"/>
+  <ellipse cx="-122" cy="7" rx="186" ry="44" opacity=".72" fill="url(#flare)"/>
+</g>
+<g text-anchor="middle">
+  <text x="640" y="538" font-family="Helvetica Neue,Helvetica,sans-serif" font-size="44" font-weight="400" letter-spacing="2" fill="#fff7ec">{title}</text>
+</g>
+</svg>

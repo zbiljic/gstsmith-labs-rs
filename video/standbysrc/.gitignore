@@ -1,0 +1,3 @@
+*.z
+/assets/patterns.jpg
+__pycache__/

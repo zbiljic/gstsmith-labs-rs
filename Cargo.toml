@@ -18,6 +18,7 @@ members = [
     "utils/transcription",
     "utils/wall-geometry",
     "video/dynamiccompositor",
+    "video/standbysrc",
     "video/wallwarp",
 ]
 resolver = "3"
@@ -48,6 +49,7 @@ h264-reader = "0.10.0"
 image = { version = "0.25.10", default-features = false }
 libc = "0.2.191"
 memchr = "2.8.4"
+miniz_oxide = "0.9.1"
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "api-28"] }
 pango = "0.22.9"
 pangocairo = "0.22.9"

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1">
+    <stop stop-color="#090925"/><stop offset=".41" stop-color="#252e64"/><stop offset=".55" stop-color="#4f75a1"/><stop offset="1" stop-color="#040f23"/>
+  </linearGradient>
+  <linearGradient id="light" x2="0" y2="1">
+    <stop stop-color="#8754fb" stop-opacity="0"/><stop offset=".38" stop-color="#965cff" stop-opacity=".38"/>
+    <stop offset=".71" stop-color="#13d9da" stop-opacity=".5"/><stop offset=".93" stop-color="#6effbe"/><stop offset="1" stop-color="#1deaba" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="bloom">
+    <stop stop-color="#38f4da" stop-opacity=".6"/><stop offset="1" stop-color="#2390d5" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="ridge" x2="0" y2="1">
+    <stop stop-color="#102c50"/><stop offset="1" stop-color="#060c20"/>
+  </linearGradient>
+  <linearGradient id="mist" x2="0" y2="1">
+    <stop stop-color="#3bdce3" stop-opacity="0"/><stop offset="1" stop-color="#3a94c3" stop-opacity=".66"/>
+  </linearGradient>
+  <path id="peak" d="M0 0L-40 40 -52 43 -79 67 -110 86 -180 130 178 130 95 83 90 75 62 62 50 41 28 30Z"/>
+  <g id="summit">
+    <use href="#peak" fill="#24517a"/>
+    <path fill="#5394ab" d="M0 0L-40 40 -52 43 -79 67 -110 86 -164 120 -69 75 -47 55 -24 41 -32 60 -9 34Z"/>
+    <path fill="#b0f4eb" d="M0 0L-40 40 -52 43 -79 67 -44 47 -24 31 -25 39 -6 19 -9 35 4 21 15 32 9 18 35 36Z"/>
+    <path fill="#16335c" d="M0 0L28 30 50 41 62 62 90 75 95 83 178 130 60 125 20 64 45 82 12 39 38 57 15 30Z"/>
+    <path fill="#0c2446" d="M22 65L66 93 49 91 93 130 -42 130 -5 71 -11 100Z"/>
+  </g>
+</defs>
+<rect width="1280" height="720" fill="url(#sky)"/>
+<ellipse cx="630" cy="298" rx="632" ry="204" fill="url(#bloom)"/>
+{motion}
+<path fill="#bdf6ff" d="M1055 131a28 28 0 1 1 -38 -38a26 26 0 0 0 38 38"/>
+<path fill="#3773a0" d="M0 338L121 241 266 330 367 298 440 357 549 304 589 327 642 291 718 333 748 319 829 354 999 271 1028 302 1195 220 1280 334V441H0Z"/>
+<use href="#summit" transform="translate(238 228) scale(1.38 1.6)"/>
+<use href="#summit" transform="translate(422 306) scale(-1.34 .94)"/>
+<use href="#summit" transform="translate(622 337) scale(1.12 .74)"/>
+<use href="#summit" transform="translate(942 263) scale(1.82 1.38)"/>
+<use href="#summit" transform="translate(1151 213) scale(-1.3 1.94)"/>
+<use href="#summit" transform="translate(35 222) scale(-1.65 1.85)"/>
+<rect y="285" width="1280" height="150" fill="url(#mist)"/>
+<path fill="#0b2947" d="M0 311L157 347 240 382 335 381 418 403 527 406 672 430 760 412 936 397 1030 377 1120 380 1280 321V490H0Z"/>
+<path fill="url(#ridge)" d="M0 330L185 401 331 418 493 448 640 455 796 431 972 403 1076 398 1280 337V720H0Z"/>
+{trees}
+<g font-family="Helvetica Neue,Helvetica,sans-serif" text-anchor="middle">
+  <text x="640" y="538" font-size="48" font-weight="400" letter-spacing="1" fill="#efffff">{title}</text>
+</g>
+</svg>

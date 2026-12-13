@@ -1,0 +1,10 @@
+[tasks."standbysrc:gallery"]
+description = "Generate a local preview of all standbysrc patterns"
+run = '''
+set -eu
+cargo build --locked -p gst-plugin-standbysrc
+if [ -z "${STANDBYSRC_PYTHON:-}" ] && [ -x /opt/homebrew/bin/python3 ]; then
+  STANDBYSRC_PYTHON=/opt/homebrew/bin/python3
+fi
+GST_PLUGIN_PATH="${CARGO_TARGET_DIR:-target}/debug" "${STANDBYSRC_PYTHON:-python3}" -B video/standbysrc/scripts/gallery.py
+'''

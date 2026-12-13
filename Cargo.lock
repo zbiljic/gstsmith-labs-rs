@@ -1950,6 +1950,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gst-plugin-standbysrc"
+version = "0.1.0"
+dependencies = [
+ "gst-plugin-version-helper",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-base",
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "gst-plugin-usls"
 version = "0.1.0"
 dependencies = [
