@@ -78,6 +78,10 @@ are being established before promotion to
       changed through action signals, and shows a fallback picture while
       none is drawn.
 
+  - [`standbysrc`](video/standbysrc/): Live standby video.
+    - `standbysrc`: A globe, sunset, aurora, iridescent knot or black hole
+      with a selectable status message. Each scene can animate or hold still.
+
   - [`wallwarp`](video/wallwarp/): Irregular video wall distribution.
     - `wallwarp`: Map a quadrilateral region of the input onto the whole
       output through a perspective transform, producing the RGBA stream for
@@ -104,10 +108,11 @@ are being established before promotion to
 
 ## Building
 
-The full workspace requires GStreamer 1.28 or newer. NALSense, wallwarp and
-dynamiccompositor independently support GStreamer 1.24
+The full workspace requires GStreamer 1.28 or newer. NALSense, wallwarp,
+dynamiccompositor and standbysrc independently support GStreamer 1.24
 (`cargo build -p gst-plugin-nalsense`, `cargo build -p gst-plugin-wallwarp`,
-`cargo build -p gst-plugin-dynamiccompositor`). Development requires the
+`cargo build -p gst-plugin-dynamiccompositor`,
+`cargo build -p gst-plugin-standbysrc`). Development requires the
 GStreamer headers and pkg-config files, the base runtime plugins, H.264 and
 H.265 parsers, and the `gst-inspect-1.0` and `gst-launch-1.0` command-line
 tools. On Ubuntu, install the corresponding packages:
@@ -116,6 +121,7 @@ tools. On Ubuntu, install the corresponding packages:
 sudo apt-get update
 sudo apt-get install --no-install-recommends \
   ffmpeg \
+  fonts-dejavu-core python3-cairo python3-gst-1.0 \
   gstreamer1.0-plugins-base \
   gstreamer1.0-plugins-bad \
   gstreamer1.0-libav \
@@ -125,7 +131,8 @@ sudo apt-get install --no-install-recommends \
   libgstreamer-plugins-bad1.0-dev
 ```
 
-For macOS and other distributions, follow the
+The [standbysrc build](video/standbysrc/#artwork) uses Python to render SVGs.
+For other distributions, follow the
 [official GStreamer installation guide](https://gstreamer.freedesktop.org/documentation/installing/index.html)
 instead of translating these Ubuntu package names. Confirm the development
 and runtime tools are discoverable before building:
