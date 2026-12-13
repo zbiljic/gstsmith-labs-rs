@@ -104,12 +104,13 @@ are being established before promotion to
 
 ## Building
 
-The full workspace requires GStreamer 1.28 or newer. NALSense and wallwarp
-independently support GStreamer 1.24 (`cargo build -p gst-plugin-nalsense`,
-`cargo build -p gst-plugin-wallwarp`). Development requires the GStreamer
-headers and pkg-config files, the base runtime plugins, H.264 and H.265
-parsers, and the `gst-inspect-1.0` and `gst-launch-1.0` command-line tools.
-On Ubuntu, install the corresponding packages:
+The full workspace requires GStreamer 1.28 or newer. NALSense, wallwarp and
+dynamiccompositor independently support GStreamer 1.24
+(`cargo build -p gst-plugin-nalsense`, `cargo build -p gst-plugin-wallwarp`,
+`cargo build -p gst-plugin-dynamiccompositor`). Development requires the
+GStreamer headers and pkg-config files, the base runtime plugins, H.264 and
+H.265 parsers, and the `gst-inspect-1.0` and `gst-launch-1.0` command-line
+tools. On Ubuntu, install the corresponding packages:
 
 ```sh
 sudo apt-get update
