@@ -17,6 +17,7 @@ members = [
     "utils/cactus-sys",
     "utils/transcription",
     "utils/wall-geometry",
+    "video/dynamiccompositor",
     "video/wallwarp",
 ]
 resolver = "3"

@@ -1880,6 +1880,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gst-plugin-dynamiccompositor"
+version = "0.1.0"
+dependencies = [
+ "gst-plugin-version-helper",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+]
+
+[[package]]
 name = "gst-plugin-jsontap"
 version = "0.1.0"
 dependencies = [
