@@ -278,6 +278,27 @@ impl Program {
         format: (u32, u32, i32),
         silent: bool,
     ) -> Feed {
+        let pad = self.request(id);
+        self.feed(id, pattern, format, silent, pad)
+    }
+
+    /// A live `pattern` source on the fallback pad.
+    pub fn attach_fallback(&self, pattern: &str) -> Feed {
+        let pad = self
+            .compositor
+            .request_pad_simple("fallback")
+            .expect("fallback pad");
+        self.feed("fallback", pattern, (160, 120, 30), false, pad)
+    }
+
+    fn feed(
+        &self,
+        id: &str,
+        pattern: &str,
+        format: (u32, u32, i32),
+        silent: bool,
+        pad: gst::Pad,
+    ) -> Feed {
         let (width, height, rate) = format;
         let source = gst::ElementFactory::make("videotestsrc")
             .property("is-live", true)
@@ -301,7 +322,6 @@ impl Program {
             .add_many([&source, &caps, &valve])
             .expect("adding a feed");
         gst::Element::link_many([&source, &caps, &valve]).expect("linking a feed");
-        let pad = self.request(id);
         valve
             .static_pad("src")
             .expect("valve src")

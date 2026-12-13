@@ -28,6 +28,10 @@ const APPLY_WAIT: Duration = Duration::from_millis(100);
 /// The bottom layer, under every slot.
 const BACKGROUND_ZORDER: u32 = 0;
 
+/// The fallback's layer, over everything, shown only while no input is.
+/// The mixer orders layers by a signed difference: higher wraps around.
+const FALLBACK_ZORDER: u32 = 0x7fff_ffff;
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -132,9 +136,7 @@ struct Observed {
 struct Attached {
     pad: DynamicCompositorPad,
     generation: u64,
-    queue: gst::Element,
-    convert: gst::Element,
-    mixer_pad: gst::Pad,
+    branch: Branch,
     observed: Arc<Mutex<Observed>>,
     availability: Availability,
     /// The picture size the composition was resolved with.
@@ -148,6 +150,20 @@ struct Attached {
 struct Cover {
     feed: gst::Pad,
     mixer_pad: gst::Pad,
+}
+
+/// What a request pad drives: a queue that keeps the newest frames, a
+/// converter for formats the mixer cannot take, and a mixer pad.
+struct Branch {
+    queue: gst::Element,
+    convert: gst::Element,
+    mixer_pad: gst::Pad,
+}
+
+/// The fallback pad and its branch.
+struct Fallback {
+    pad: gst::GhostPad,
+    branch: Branch,
 }
 
 /// One mixer pad's properties.
@@ -199,6 +215,8 @@ struct Snapshot {
     sequence: u64,
     composition: Composition,
     inputs: Vec<(Option<String>, gst::Pad)>,
+    /// The fallback's mixer pad, when there is one.
+    fallback: Option<gst::Pad>,
 }
 
 /// Every mixer pad's properties for one composition.
@@ -274,6 +292,9 @@ struct State {
     /// The next pad gets this number, so a released pad's name is not
     /// reused by a later one.
     next_pad: u32,
+    fallback: Option<Fallback>,
+    /// Whether the composition last resolved was planned with a fallback.
+    planned_fallback: bool,
 }
 
 struct Children {
@@ -492,10 +513,18 @@ impl DynamicCompositor {
         };
         let composition =
             layout::resolve(&state.layout, &Self::views(state), width, height, policy);
-        if composition == state.composition && state.sequence > 0 {
+        let fallback = state
+            .fallback
+            .as_ref()
+            .map(|fallback| fallback.branch.mixer_pad.clone());
+        if composition == state.composition
+            && state.sequence > 0
+            && fallback.is_some() == state.planned_fallback
+        {
             return None;
         }
         state.composition = composition;
+        state.planned_fallback = fallback.is_some();
         state.sequence += 1;
         notes.push(
             gst::Structure::builder("dynamiccompositor-composition-changed")
@@ -509,8 +538,9 @@ impl DynamicCompositor {
             inputs: state
                 .inputs
                 .iter()
-                .map(|input| (input.id.clone(), input.mixer_pad.clone()))
+                .map(|input| (input.id.clone(), input.branch.mixer_pad.clone()))
                 .collect(),
+            fallback,
         })
     }
 
@@ -586,6 +616,26 @@ impl DynamicCompositor {
                 None => Props::hidden(BACKGROUND_ZORDER),
             };
             pads.push((cover.clone(), props));
+        }
+        if let Some(fallback) = &snapshot.fallback {
+            let (width, height) = {
+                let settings = lock(&self.settings);
+                (settings.width, settings.height)
+            };
+            let props = if draws_input(composition) {
+                Props::hidden(FALLBACK_ZORDER)
+            } else {
+                Props {
+                    x: 0,
+                    y: 0,
+                    width: clamp(i64::from(width)),
+                    height: clamp(i64::from(height)),
+                    alpha: 1.0,
+                    zorder: FALLBACK_ZORDER,
+                    keep_aspect: true,
+                }
+            };
+            pads.push((fallback.clone(), props));
         }
         Some(Plan {
             sequence: snapshot.sequence,
@@ -1065,17 +1115,11 @@ impl DynamicCompositor {
         Ok(format!("sink_{index}"))
     }
 
-    /// Add a request pad and its queue and mixer pad. Nothing is drawn
-    /// from it until it is linked and its first frame arrives. A failure
-    /// leaves nothing behind.
-    fn add_input(
-        &self,
-        template: &gst::PadTemplate,
-        name: Option<&str>,
-    ) -> Result<gst::Pad, String> {
+    /// A request pad's queue, converter and mixer pad, hidden at
+    /// `zorder`. A failure leaves nothing behind.
+    fn add_branch(&self, name: &str, zorder: u32) -> Result<Branch, String> {
         let obj = self.obj();
         let mixer = self.children()?.mixer.clone();
-        let name = self.pad_name(name)?;
         let queue = gst::ElementFactory::make("queue")
             .name(format!("queue-{name}"))
             .property("max-size-buffers", QUEUE_BUFFERS)
@@ -1088,28 +1132,76 @@ impl DynamicCompositor {
         // input may come in any format: convert only then, passing through
         // otherwise.
         let convert = make("videoconvert", &format!("convert-{name}"))?;
-        obj.add_many([&queue, &convert])
-            .map_err(|err| err.to_string())?;
+        if let Err(err) = obj.add_many([&queue, &convert]) {
+            // One may be in already, such as when its name is taken.
+            self.discard(&queue);
+            self.discard(&convert);
+            return Err(err.to_string());
+        }
         let Some(mixer_pad) = mixer.request_pad_simple("sink_%u") else {
             self.discard(&queue);
             self.discard(&convert);
             return Err("the compositor gave no pad".to_owned());
         };
-        Props::hidden(1).set_on(&mixer_pad);
+        Props::hidden(zorder).set_on(&mixer_pad);
+        let branch = Branch {
+            queue,
+            convert,
+            mixer_pad,
+        };
+        let linked = branch
+            .queue
+            .link(&branch.convert)
+            .map_err(|err| err.to_string())
+            .and_then(|()| {
+                branch
+                    .convert
+                    .static_pad("src")
+                    .ok_or_else(|| "no convert src pad".to_owned())?
+                    .link(&branch.mixer_pad)
+                    .map(|_| ())
+                    .map_err(|err| err.to_string())
+            });
+        if let Err(err) = linked {
+            self.remove_branch(&branch);
+            return Err(err);
+        }
+        Ok(branch)
+    }
+
+    /// Take a branch's mixer pad, queue and converter out.
+    fn remove_branch(&self, branch: &Branch) {
+        if let Ok(children) = self.children() {
+            children.mixer.release_request_pad(&branch.mixer_pad);
+        }
+        {
+            let mut applier = lock(&self.applier.0);
+            applier.applied.remove(&branch.mixer_pad);
+            applier.retiring.retain(|pad| pad != &branch.mixer_pad);
+            if let Some(pending) = applier.pending.as_mut() {
+                pending.pads.retain(|(pad, _)| pad != &branch.mixer_pad);
+            }
+        }
+        self.discard(&branch.queue);
+        self.discard(&branch.convert);
+    }
+
+    /// Add a request pad and its queue and mixer pad. Nothing is drawn
+    /// from it until it is linked and its first frame arrives. A failure
+    /// leaves nothing behind.
+    fn add_input(
+        &self,
+        template: &gst::PadTemplate,
+        name: Option<&str>,
+    ) -> Result<gst::Pad, String> {
+        let obj = self.obj();
+        let name = self.pad_name(name)?;
+        let branch = self.add_branch(&name, 1)?;
+        let Branch { queue, convert, .. } = &branch;
         let rollback = |err: String| {
-            mixer.release_request_pad(&mixer_pad);
-            self.discard(&queue);
-            self.discard(&convert);
+            self.remove_branch(&branch);
             err
         };
-        queue
-            .link(&convert)
-            .map_err(|err| rollback(err.to_string()))?;
-        convert
-            .static_pad("src")
-            .ok_or_else(|| rollback("no convert src pad".to_owned()))?
-            .link(&mixer_pad)
-            .map_err(|err| rollback(err.to_string()))?;
         let target = queue
             .static_pad("sink")
             .ok_or_else(|| rollback("no queue sink pad".to_owned()))?;
@@ -1140,8 +1232,8 @@ impl DynamicCompositor {
             .map_err(|err| rollback(err.to_string()))?;
         let observed = Arc::new(Mutex::new(Observed::default()));
         self.watch(&target, &observed);
-        answer_latency(&target, &pad);
-        for element in [&convert, &queue] {
+        answer_latency(&target, pad.upcast_ref());
+        for element in [convert, queue] {
             element
                 .sync_state_with_parent()
                 .map_err(|err| rollback(err.to_string()))?;
@@ -1157,9 +1249,7 @@ impl DynamicCompositor {
             state.inputs.push(Attached {
                 pad: pad.clone(),
                 generation,
-                queue: queue.clone(),
-                convert: convert.clone(),
-                mixer_pad: mixer_pad.clone(),
+                branch,
                 observed,
                 availability: Availability::Waiting,
                 size: None,
@@ -1173,6 +1263,74 @@ impl DynamicCompositor {
             return Err(err.to_string());
         }
         Ok(pad.upcast())
+    }
+
+    /// Add the fallback pad: what it carries covers the canvas while no
+    /// input is drawn. There is one at most.
+    fn add_fallback(&self, template: &gst::PadTemplate) -> Result<gst::Pad, String> {
+        let obj = self.obj();
+        if lock(&self.state).fallback.is_some() || obj.static_pad("fallback").is_some() {
+            return Err("there is a fallback pad already".to_owned());
+        }
+        let branch = self.add_branch("fallback", FALLBACK_ZORDER)?;
+        // A source that ends leaves its last picture, and the program can
+        // still end.
+        branch.mixer_pad.set_property("repeat-after-eos", true);
+        let pad = gst::GhostPad::builder_from_template(template)
+            .name("fallback")
+            .build();
+        let added = branch
+            .queue
+            .static_pad("sink")
+            .ok_or_else(|| "no queue sink pad".to_owned())
+            .and_then(|target| {
+                pad.set_target(Some(&target))
+                    .map_err(|err| err.to_string())?;
+                answer_latency(&target, pad.upcast_ref());
+                for element in [&branch.convert, &branch.queue] {
+                    element
+                        .sync_state_with_parent()
+                        .map_err(|err| err.to_string())?;
+                }
+                if obj.current_state() > gst::State::Null {
+                    pad.set_active(true).map_err(|err| err.to_string())?;
+                }
+                obj.add_pad(&pad).map_err(|err| err.to_string())
+            });
+        if let Err(err) = added {
+            self.remove_pad_and_branch(&pad, &branch);
+            return Err(err);
+        }
+        let mut notes = Notes::new();
+        let plan = {
+            let mut state = lock(&self.state);
+            state.fallback = Some(Fallback {
+                pad: pad.clone(),
+                branch,
+            });
+            self.recompute(&mut state, &mut notes)
+        };
+        self.schedule(plan, None);
+        self.post(notes);
+        Ok(pad.upcast())
+    }
+
+    /// Release the fallback pad, once a frame without it is drawn.
+    fn release_fallback(&self) {
+        let mut notes = Notes::new();
+        let (fallback, plan) = {
+            let mut state = lock(&self.state);
+            let Some(fallback) = state.fallback.take() else {
+                return;
+            };
+            let plan = self.recompute(&mut state, &mut notes);
+            (fallback, plan)
+        };
+        if let Some(sequence) = self.schedule(plan, Some(&fallback.branch.mixer_pad)) {
+            self.wait_shown(sequence);
+        }
+        self.remove_pad_and_branch(&fallback.pad, &fallback.branch);
+        self.post(notes);
     }
 
     /// The pad is being linked: fix its input ID, unless another linked
@@ -1245,36 +1403,28 @@ impl DynamicCompositor {
     /// The application quiets whatever feeds the pad first, or a push in
     /// progress may hold this up.
     fn remove_input(&self, input: &Attached) {
+        self.remove_pad_and_branch(input.pad.upcast_ref(), &input.branch);
+    }
+
+    fn remove_pad_and_branch(&self, pad: &gst::GhostPad, branch: &Branch) {
         let obj = self.obj();
-        if let Ok(children) = self.children() {
-            children.mixer.release_request_pad(&input.mixer_pad);
-        }
-        {
-            let mut applier = lock(&self.applier.0);
-            applier.applied.remove(&input.mixer_pad);
-            applier.retiring.retain(|pad| pad != &input.mixer_pad);
-            if let Some(pending) = applier.pending.as_mut() {
-                pending.pads.retain(|(pad, _)| pad != &input.mixer_pad);
-            }
-        }
-        if let Err(err) = input.pad.set_target(None::<&gst::Pad>) {
+        if let Err(err) = pad.set_target(None::<&gst::Pad>) {
             gst::debug!(
                 CAT,
                 imp = self,
                 "clearing the target of {}: {err}",
-                input.pad.name()
+                pad.name()
             );
         }
-        if let Err(err) = input.pad.set_active(false) {
-            gst::warning!(CAT, imp = self, "stopping {}: {err}", input.pad.name());
+        if let Err(err) = pad.set_active(false) {
+            gst::warning!(CAT, imp = self, "stopping {}: {err}", pad.name());
         }
-        if input.pad.parent().as_ref() == Some(obj.upcast_ref::<gst::Object>())
-            && let Err(err) = obj.remove_pad(&input.pad)
+        if pad.parent().as_ref() == Some(obj.upcast_ref::<gst::Object>())
+            && let Err(err) = obj.remove_pad(pad)
         {
-            gst::warning!(CAT, imp = self, "removing {}: {err}", input.pad.name());
+            gst::warning!(CAT, imp = self, "removing {}: {err}", pad.name());
         }
-        self.discard(&input.queue);
-        self.discard(&input.convert);
+        self.remove_branch(branch);
     }
 
     /// Stop `element` and take it out of the bin, if it is still in it.
@@ -1304,7 +1454,7 @@ impl DynamicCompositor {
         };
         // Its mixer pad goes once the frame without it is drawn, so no
         // frame shows the slot neither with it nor with its replacement.
-        if let Some(sequence) = self.schedule(plan, Some(&input.mixer_pad)) {
+        if let Some(sequence) = self.schedule(plan, Some(&input.branch.mixer_pad)) {
             self.wait_shown(sequence);
         }
         self.remove_input(&input);
@@ -1422,6 +1572,10 @@ impl DynamicCompositor {
             let mut composition = structure::from_composition(&state.composition);
             composition.set("layout-revision", state.revision);
             composition.set("sequence", state.sequence);
+            composition.set(
+                "fallback",
+                state.fallback.is_some() && !draws_input(&state.composition),
+            );
             (composition, state.sequence)
         };
         let (shown, pts) = lock(&self.applier.0).shown;
@@ -1577,7 +1731,7 @@ impl DynamicCompositor {
 /// or a source that has not negotiated yet. Such an input counts as live
 /// with no latency. Unanswered, the query fails, and the mixer waits for
 /// data on every pad, which a stopped input never sends.
-fn answer_latency(target: &gst::Pad, public: &DynamicCompositorPad) {
+fn answer_latency(target: &gst::Pad, public: &gst::Pad) {
     let public = public.downgrade();
     target.add_probe(gst::PadProbeType::QUERY_UPSTREAM, move |_pad, info| {
         let Some(gst::PadProbeData::Query(query)) = info.data.as_mut() else {
@@ -1594,6 +1748,14 @@ fn answer_latency(target: &gst::Pad, public: &DynamicCompositorPad) {
         }
         gst::PadProbeReturn::Handled
     });
+}
+
+/// Whether `composition` draws any input; the fallback shows when not.
+fn draws_input(composition: &Composition) -> bool {
+    composition
+        .slots
+        .iter()
+        .any(|placed| placed.shows == Shows::Input)
 }
 
 fn clamp(value: i64) -> i32 {
@@ -1823,7 +1985,16 @@ impl ElementImpl for DynamicCompositor {
                 &caps,
                 DynamicCompositorPad::static_type(),
             );
-            [src, sink].into_iter().filter_map(Result::ok).collect()
+            let fallback = gst::PadTemplate::new(
+                "fallback",
+                gst::PadDirection::Sink,
+                gst::PadPresence::Request,
+                &caps,
+            );
+            [src, sink, fallback]
+                .into_iter()
+                .filter_map(Result::ok)
+                .collect()
         });
         PAD_TEMPLATES.as_ref()
     }
@@ -1834,13 +2005,27 @@ impl ElementImpl for DynamicCompositor {
         name: Option<&str>,
         _caps: Option<&gst::Caps>,
     ) -> Option<gst::Pad> {
+        if template.name_template() == "fallback" {
+            return self
+                .add_fallback(template)
+                .inspect_err(|err| gst::error!(CAT, imp = self, "no fallback pad: {err}"))
+                .ok();
+        }
         self.add_input(template, name)
             .inspect_err(|err| gst::error!(CAT, imp = self, "no input pad: {err}"))
             .ok()
     }
 
     fn release_pad(&self, pad: &gst::Pad) {
-        self.release_input(pad);
+        let fallback = lock(&self.state)
+            .fallback
+            .as_ref()
+            .is_some_and(|fallback| fallback.pad.upcast_ref::<gst::Pad>() == pad);
+        if fallback {
+            self.release_fallback();
+        } else {
+            self.release_input(pad);
+        }
     }
 
     fn change_state(

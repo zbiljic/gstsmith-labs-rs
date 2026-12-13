@@ -141,6 +141,81 @@ fn feeds_attach_and_leave_while_the_program_plays() {
 }
 
 #[test]
+fn the_fallback_covers_the_canvas_while_no_input_is_drawn() {
+    let _guard = watchdog("fallback", 60 * SECOND);
+    let program = Program::new(160, 120, &[("stall-timeout", 300_000_000_u64.to_value())]);
+    program.play();
+    program.wait_frames(3);
+    let baseline = program.counts();
+    let centre = |colour: Colour| move |frame: &common::Frame| frame.colour(80, 60) == colour;
+    let fallback = program.attach_fallback("green");
+    program.wait_for("the fallback", 5 * SECOND, centre(Colour::Green));
+    assert_eq!(program.composition().get::<bool>("fallback"), Ok(true));
+
+    let camera = program.attach("camera", "red", 160, 120, 30);
+    program.wait_for("the camera", 5 * SECOND, centre(Colour::Red));
+    assert_eq!(program.composition().get::<bool>("fallback"), Ok(false));
+
+    // A stalled input's placeholder does not hide the fallback.
+    camera.silence(true);
+    program.wait_for(
+        "the fallback over a stall",
+        5 * SECOND,
+        centre(Colour::Green),
+    );
+    camera.silence(false);
+    program.wait_for("the camera back", 5 * SECOND, centre(Colour::Red));
+
+    program.detach(&camera);
+    program.wait_for(
+        "the fallback after a release",
+        5 * SECOND,
+        centre(Colour::Green),
+    );
+
+    // A fallback source that ends leaves its last picture.
+    fallback.source.send_event(gst::event::Eos::new());
+    std::thread::sleep(SECOND);
+    program.wait_for("the last fallback picture", SECOND, centre(Colour::Green));
+    program.detach(&fallback);
+    program.wait_for("the background", 5 * SECOND, centre(Colour::Black));
+    assert_eq!(program.composition().get::<bool>("fallback"), Ok(false));
+    assert_eq!(program.counts(), baseline, "children and mixer pads");
+    assert!(program.failures().is_empty(), "{:?}", program.failures());
+}
+
+#[test]
+fn a_program_with_a_fallback_still_ends() {
+    let _guard = watchdog("fallback end", 30 * SECOND);
+    let program = Program::new(160, 120, &[]);
+    program.play();
+    let _fallback = program.attach_fallback("green");
+    program.wait_for("the fallback", 5 * SECOND, |frame| {
+        frame.colour(80, 60) == Colour::Green
+    });
+    program.pipeline.send_event(gst::event::Eos::new());
+    let deadline = Instant::now() + 5 * SECOND;
+    while !program.failures().iter().any(|failure| failure == "EOS") {
+        assert!(Instant::now() < deadline, "no EOS");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn there_is_one_fallback_pad_at_most() {
+    let _guard = watchdog("one fallback", 30 * SECOND);
+    let program = Program::new(160, 120, &[]);
+    let first = program
+        .compositor
+        .request_pad_simple("fallback")
+        .expect("a fallback pad");
+    assert!(program.compositor.request_pad_simple("fallback").is_none());
+    assert!(program.inputs().is_empty(), "the fallback is not an input");
+    program.compositor.release_request_pad(&first);
+    assert!(program.compositor.request_pad_simple("fallback").is_some());
+}
+
+#[test]
 fn a_hundred_attach_and_release_cycles_leave_nothing_behind() {
     let _guard = watchdog("cycles", 120 * SECOND);
     let program = Program::new(160, 120, &[]);

@@ -74,8 +74,9 @@ are being established before promotion to
     changing inputs.
     - `dynamiccompositor`: One live canvas that plays with no inputs, takes
       and releases raw video feeds while playing, tracks whether each is
-      live, stalled or ended, and arranges them by presets or named slots
-      changed through action signals.
+      live, stalled or ended, arranges them by presets or named slots
+      changed through action signals, and shows a fallback picture while
+      none is drawn.
 
   - [`wallwarp`](video/wallwarp/): Irregular video wall distribution.
     - `wallwarp`: Map a quadrilateral region of the input onto the whole

@@ -34,6 +34,7 @@ slot names still receives frames.
 videotestsrc (background) ! capsfilter ! tee ─┬─ compositor sink, zorder 0
                                               └─ placeholder layers
 sink_%u ! queue (2 buffers, leaky) ! videoconvert ─ compositor sink
+fallback ! queue (2 buffers, leaky) ! videoconvert ─ compositor sink, top
 compositor ! capsfilter (output-caps) ! src
 ```
 
@@ -128,6 +129,22 @@ pipeline. To recover from one, run the source in a separate pipeline.
 | `placeholder` | Keeps its place and shows the background colour, covering inputs drawn under it |
 | `hide` | Draws nothing, so the layers under it show |
 
+### Fallback
+
+A `fallback` request pad takes a picture to show while no input is drawn:
+none is attached, or every one is waiting, stalled, ended, disabled or
+outside the layout. It covers the whole canvas, fitted, over the
+background and the placeholders, and gives way once an input is judged
+ready again (see [Applying a composition](#applying-a-composition)). It is
+not an input: `list-inputs` leaves it out, and `get-composition` says in
+`fallback` whether it is shown. Like an input, it takes a live source. For
+a still image, `imagefreeze is-live=true` makes one; for a video file that
+loops, `fallbacksrc` with `restart-on-eos=true` does (see
+[Examples](#examples)). When its source ends, its last picture stays.
+
+There is one fallback pad at most. Release it before asking for another:
+asking while one exists is refused, and GStreamer warns about the name.
+
 ## Layouts
 
 `apply-layout` takes a request and returns a result structure. Requests use
@@ -180,16 +197,16 @@ at most) and `stale-revision`. The layout starts at revision 0. Setting the
 | Signal | Returns |
 |---|---|
 | `get-layout` | The current layout, with its `revision` |
-| `get-composition` | Every slot's pixel rectangle, `layer`, `fit`, `shows` (`input`, `placeholder` or `nothing`) and `reason`; the `unassigned` inputs; `layout-revision`; `sequence`; `shown-sequence` and `shown-pts` |
+| `get-composition` | Every slot's pixel rectangle, `layer`, `fit`, `shows` (`input`, `placeholder` or `nothing`) and `reason`; the `unassigned` inputs; `fallback`; `layout-revision`; `sequence`; `shown-sequence` and `shown-pts` |
 | `list-inputs` | Every pad: `input-id`, `pad`, `linked` (to a peer now), `bound` (its ID fixed), `generation`, `label`, `availability`, `enabled`, `priority`, `weight`, `slot`, `visible` |
 | `resolve-layout` | A dry run of a request |
 | `apply-layout` | The result of a request |
 
 `sequence` goes up by one each time the composition changes, whether from a
-layout, an input or the policy. Health changes leave the layout revision
-alone. Messages from changes made at the same time on several threads may
-reach the bus out of order. Their `sequence` and `revision` fields give the
-order.
+layout, an input, the fallback pad or the policy. Health changes leave the
+layout revision alone. Messages from changes made at the same time on
+several threads may reach the bus out of order. Their `sequence` and
+`revision` fields give the order.
 
 ### Applying a composition
 
@@ -202,8 +219,10 @@ PTS of its first frame. Outside PLAYING, compositions apply at once.
 Three cases can still draw a frame that is not one whole composition:
 
 - A newly visible input is judged ready when its first frame enters the
-  element. That frame may still be queued, so its slot can show the layers
-  under it for one output frame.
+  element. The mixer draws that frame once its output reaches the frame's
+  time, so the slot, or the whole canvas when the fallback gives way, shows
+  the layers under it meanwhile: about one output frame, or longer when
+  another source has raised the mixer's latency above this input's.
 - Playback resumes while a composition is still being applied, for example
   because a notification handler blocks. The next frame waits up to 100 ms,
   then is drawn with the properties set so far.
@@ -249,6 +268,30 @@ gst-launch-1.0 -m \
   videotestsrc is-live=true num-buffers=60 \
   ! program.
 ```
+
+A still image while no input is drawn, and a looping clip; each also works
+with inputs attached later:
+
+```sh
+gst-launch-1.0 \
+  dynamiccompositor name=program \
+  ! videoconvert \
+  ! autovideosink \
+  filesrc location=slate.png ! pngdec ! imagefreeze is-live=true \
+  ! program.fallback
+```
+
+```sh
+gst-launch-1.0 \
+  dynamiccompositor name=program \
+  ! videoconvert \
+  ! autovideosink \
+  fallbacksrc uri=file:///path/to/slate.mp4 restart-on-eos=true \
+    enable-audio=false \
+  ! program.fallback
+```
+
+`fallbacksrc` comes from the GStreamer Rust plugins.
 
 ## Limitations
 
