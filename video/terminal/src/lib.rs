@@ -5,10 +5,13 @@ use gst::glib;
 pub mod provider;
 pub mod render;
 pub mod screen;
+mod terminalsrc;
+pub mod worker;
 
-#[expect(clippy::unnecessary_wraps, reason = "elements register here")]
-fn plugin_init(_plugin: &gst::Plugin) -> Result<(), glib::BoolError> {
-    Ok(())
+pub use terminalsrc::ProviderKind;
+
+fn plugin_init(plugin: &gst::Plugin) -> Result<(), glib::BoolError> {
+    terminalsrc::register(plugin)
 }
 
 gst::plugin_define!(

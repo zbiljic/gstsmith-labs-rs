@@ -1985,8 +1985,11 @@ dependencies = [
  "gstreamer",
  "gstreamer-app",
  "gstreamer-base",
+ "gstreamer-video",
+ "libc",
  "serde",
  "serde_json",
+ "socket2",
  "unicode-width",
  "vte",
 ]

@@ -1,0 +1,42 @@
+{
+  "terminals": [
+    {
+      "id": "flaky",
+      "label": "Drops once",
+      "columns": 80,
+      "rows": 24,
+      "steps": [
+        {
+          "at_ms": 0,
+          "status": "working",
+          "app": "demo"
+        },
+        {
+          "at_ms": 0,
+          "screen": [
+            "before the drop"
+          ]
+        },
+        {
+          "at_ms": 1000,
+          "drop": true
+        },
+        {
+          "at_ms": 1000,
+          "screen": [
+            "after the drop"
+          ]
+        },
+        {
+          "at_ms": 1000,
+          "status": "done",
+          "app": "demo"
+        },
+        {
+          "at_ms": 3000,
+          "gone": "exited"
+        }
+      ]
+    }
+  ]
+}

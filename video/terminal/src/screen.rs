@@ -127,6 +127,21 @@ impl Screen {
         self.cells.get_mut(index)
     }
 
+    /// The number of columns up to the last one written to on any row,
+    /// blanks with a background included.
+    #[must_use]
+    pub fn used_columns(&self) -> u16 {
+        let blank = Cell::default();
+        (0..self.rows)
+            .filter_map(|row| {
+                (0..self.columns)
+                    .rev()
+                    .find(|column| self.cell(*column, row).is_some_and(|cell| *cell != blank))
+            })
+            .max()
+            .map_or(0, |column| column + 1)
+    }
+
     /// The characters of a row, continuations skipped and trailing blanks
     /// trimmed.
     #[must_use]
@@ -492,6 +507,13 @@ mod tests {
             1,
         );
         assert_eq!(screen.row_text(0), "link!");
+    }
+
+    #[test]
+    fn measures_the_widest_row() {
+        let screen = Screen::decode("ab\r\n中x\r\n\x1b[41m \x1b[0m    ", 20, 4);
+        assert_eq!(screen.used_columns(), 3);
+        assert_eq!(Screen::blank(20, 4).used_columns(), 0);
     }
 
     #[test]

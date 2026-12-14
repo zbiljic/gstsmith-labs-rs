@@ -1,0 +1,25 @@
+{
+  "terminals": [
+    {
+      "id": "idle",
+      "label": "Unchanged screen",
+      "columns": 80,
+      "rows": 24,
+      "steps": [
+        {
+          "at_ms": 0,
+          "status": "idle",
+          "app": "demo"
+        },
+        {
+          "at_ms": 0,
+          "screen": [
+            "\u001b[1mIdle\u001b[0m: this screen never changes.",
+            "",
+            "\u001b[42m          \u001b[0m"
+          ]
+        }
+      ]
+    }
+  ]
+}

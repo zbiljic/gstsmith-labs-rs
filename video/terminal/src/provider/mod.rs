@@ -1,8 +1,12 @@
 //! What a terminal host offers, independent of how it organises
 //! workspaces, tabs or panes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
+pub mod fixture;
 pub mod herdr;
 
 /// A program's reported state, in the vocabulary of OSC 7501.
@@ -121,4 +125,102 @@ pub struct Descriptor {
     pub status: Option<Status>,
     pub columns: u16,
     pub rows: u16,
+}
+
+/// A connected terminal: one generation.
+pub trait Session: Send {
+    /// Read the terminal now. Returns at least a screen on success.
+    fn poll(&mut self, cancel: &Arc<Cancel>) -> Result<Vec<ProviderEvent>, ProviderError>;
+
+    /// Wait until `deadline` for pushed events, returning as soon as there
+    /// are some.
+    fn wait(
+        &mut self,
+        deadline: Instant,
+        cancel: &Arc<Cancel>,
+    ) -> Result<Vec<ProviderEvent>, ProviderError>;
+}
+
+/// A terminal host and the terminal selected on it.
+pub trait Provider: Send + Sync {
+    /// Connect to the selected terminal.
+    fn connect(&self, cancel: &Arc<Cancel>) -> Result<Box<dyn Session>, ProviderError>;
+
+    /// The terminals this host offers, within `timeout`.
+    fn list(&self, timeout: Duration) -> Result<Vec<Descriptor>, ProviderError>;
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+type Closer = Box<dyn Fn() + Send>;
+
+/// Cancels a worker: wakes its sleeps and shuts down the connections it
+/// has open, so a blocked read returns at once.
+#[derive(Default)]
+pub struct Cancel {
+    cancelled: AtomicBool,
+    next: AtomicU64,
+    open: Mutex<HashMap<u64, Closer>>,
+    sleep: Mutex<()>,
+    wake: Condvar,
+}
+
+/// Unregisters a connection when dropped.
+pub struct OpenGuard {
+    cancel: Arc<Cancel>,
+    id: u64,
+}
+
+impl Drop for OpenGuard {
+    fn drop(&mut self) {
+        lock(&self.cancel.open).remove(&self.id);
+    }
+}
+
+impl Cancel {
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        for close in lock(&self.open).values() {
+            close();
+        }
+        let _sleeping = lock(&self.sleep);
+        self.wake.notify_all();
+    }
+
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// Register a way to close a connection while it is in use.
+    pub fn open(self: &Arc<Self>, close: Closer) -> Result<OpenGuard, ProviderError> {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        lock(&self.open).insert(id, close);
+        let guard = OpenGuard {
+            cancel: Arc::clone(self),
+            id,
+        };
+        if self.is_cancelled() {
+            return Err(ProviderError::Cancelled);
+        }
+        Ok(guard)
+    }
+
+    /// Sleep until `deadline`; false when cancelled first.
+    pub fn sleep_until(&self, deadline: Instant) -> bool {
+        let mut guard = lock(&self.sleep);
+        while !self.is_cancelled() {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return true;
+            };
+            guard = self
+                .wake
+                .wait_timeout(guard, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        false
+    }
 }

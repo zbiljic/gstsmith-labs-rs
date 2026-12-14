@@ -1,0 +1,231 @@
+{
+  "terminals": [
+    {
+      "id": "demo",
+      "label": "Demo",
+      "columns": 80,
+      "rows": 24,
+      "steps": [
+        {
+          "at_ms": 0,
+          "status": "working",
+          "app": "demo"
+        },
+        {
+          "at_ms": 0,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    0   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 1000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    1   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 2000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    2   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 3000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    3   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 4000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    4   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 5000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    5   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 6000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    6   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 7000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    7   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 8000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    8   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 9000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter    9   status working  │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        },
+        {
+          "at_ms": 10000,
+          "status": "done",
+          "app": "demo"
+        },
+        {
+          "at_ms": 10000,
+          "screen": [
+            "\u001b[1;38;5;45m terminalsrc demo \u001b[0m  \u001b[2mfixture replay\u001b[0m",
+            "",
+            "  \u001b[31mred\u001b[0m \u001b[32mgreen\u001b[0m \u001b[33myellow\u001b[0m \u001b[34mblue\u001b[0m \u001b[35mmagenta\u001b[0m \u001b[36mcyan\u001b[0m \u001b[7m inverse \u001b[0m \u001b[4munderline\u001b[0m",
+            "  \u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[48;5;22m indexed background \u001b[0m \u001b[1mbold\u001b[0m",
+            "",
+            "  Latinica: Čačak, Đurđevdan, šuma, žaba",
+            "  Ћирилица: Чачак, Ђурђевдан, шума, жаба, Љубав, Џеп",
+            "  Wide: 中文 · Combining: é ä",
+            "",
+            "  ╭────────────────────────────────╮",
+            "  │ counter   10   status done     │",
+            "  ├────────────────────────────────┤",
+            "  │ ▁▂▃▄▅▆▇█ ░▒▓ ▖▗▘▝ ━┃┏┓┗┛       │",
+            "  ╰────────────────────────────────╯"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -27,10 +27,15 @@ requires_private = "gstreamer-base-1.0 >= 1.24, gstreamer-video-1.0 >= 1.24, gob
 ab_glyph = { workspace = true }
 gst = { workspace = true }
 gst-base = { workspace = true }
+gst-video = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 unicode-width = { workspace = true }
 vte = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+socket2 = { workspace = true }
 
 [features]
 static = []
