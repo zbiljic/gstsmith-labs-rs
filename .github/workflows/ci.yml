@@ -116,6 +116,7 @@ jobs:
           gst-inspect-1.0 diarizer
           gst-inspect-1.0 dynamiccompositor
           gst-inspect-1.0 standbysrc
+          gst-inspect-1.0 terminalsrc
           gst-inspect-1.0 nalsense
           gst-inspect-1.0 nalsenseactivity
           gst-inspect-1.0 nalsensereplay
@@ -189,7 +190,7 @@ jobs:
           gst-inspect-1.0 nalsensereplay
 
   wallwarp-gstreamer-124:
-    name: Check wallwarp, dynamiccompositor and standbysrc on GStreamer 1.24
+    name: Check wallwarp, dynamiccompositor, standbysrc and terminal on GStreamer 1.24
     runs-on: ${{ vars.RUNNER_UBUNTU_2404 || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
@@ -228,16 +229,22 @@ jobs:
           cargo test --locked -p gst-plugin-standbysrc --all-targets
           cargo clippy --locked -p gst-plugin-standbysrc --all-targets -- -D warnings
           cargo build --locked -p gst-plugin-standbysrc
-      - name: Validate wallwarp, dynamiccompositor and standbysrc cargo-c packages
+      - name: Test, lint and build terminal independently
+        run: |
+          cargo test --locked -p gst-plugin-terminal --all-targets
+          cargo clippy --locked -p gst-plugin-terminal --all-targets -- -D warnings
+          cargo build --locked -p gst-plugin-terminal
+      - name: Validate wallwarp, dynamiccompositor, standbysrc and terminal cargo-c packages
         if: inputs.extended
-        run: ci/check-cargo-c-packages.sh gst-plugin-wallwarp gst-plugin-dynamiccompositor gst-plugin-standbysrc
-      - name: Inspect wallwarp, dynamiccompositor and standbysrc
+        run: ci/check-cargo-c-packages.sh gst-plugin-wallwarp gst-plugin-dynamiccompositor gst-plugin-standbysrc gst-plugin-terminal
+      - name: Inspect wallwarp, dynamiccompositor, standbysrc and terminal
         env:
           GST_PLUGIN_PATH: ${{ github.workspace }}/target/debug
         run: |
           gst-inspect-1.0 wallwarp
           gst-inspect-1.0 dynamiccompositor
           gst-inspect-1.0 standbysrc
+          gst-inspect-1.0 terminalsrc
 
   usls-coreml:
     name: Check optional CoreML build on macOS

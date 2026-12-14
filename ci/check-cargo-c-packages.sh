@@ -39,6 +39,7 @@ packages=(
   "gst-plugin-jsontap|gstjsontap|jsontap|jsontap"
   "gst-plugin-ptssampler|gstptssampler|ptssampler|ptssampler"
   "gst-plugin-standbysrc|gststandbysrc|standbysrc|standbysrc"
+  "gst-plugin-terminal|gstterminal|terminal|terminalsrc"
   "gst-plugin-wallwarp|gstwallwarp|wallwarp|wallwarp"
 )
 
