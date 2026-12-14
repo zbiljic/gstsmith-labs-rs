@@ -40,6 +40,19 @@ A read is a complete viewport, so the adapter decodes each one into a fresh
 grid and never keeps an emulator between reads. Status and scroll events do
 not announce repaints; the source polls `pane.read`.
 
+The source does not subscribe to `layout_updated`: in a busy session it
+is the most frequent event. It reads `pane.layout` at most once a second
+instead. A closed subscription is an event gap: the source subscribes
+again and reads the pane at once, in the same generation.
+
+Herdr closes each request connection right after writing its reply, so a
+complete reply can arrive on a connection whose peer has already closed. On
+macOS, setting a read timeout on such a socket fails with `EINVAL`; the
+client reads on rather than counting the connection as lost. Herdr ends a
+subscription only when the client closes it, a write fails, or the client
+falls behind the retained history, and it logs every end, by either side,
+as `stream_closed`.
+
 ## Cost of a read
 
 A read of a shell pane takes a few milliseconds and a few hundred bytes, so

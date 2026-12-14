@@ -82,6 +82,11 @@ are being established before promotion to
     - `standbysrc`: A globe, sunset, aurora, iridescent knot or black hole
       with a selectable status message. Each scene can animate or hold still.
 
+  - [`terminal`](video/terminal/): Live video of a terminal.
+    - `terminalsrc`: One selected terminal, read through its terminal host
+      without typing into it, drawn at a fixed size and rate, with
+      connection and program status on the bus.
+
   - [`wallwarp`](video/wallwarp/): Irregular video wall distribution.
     - `wallwarp`: Map a quadrilateral region of the input onto the whole
       output through a perspective transform, producing the RGBA stream for
