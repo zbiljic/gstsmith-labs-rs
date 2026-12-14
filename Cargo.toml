@@ -19,6 +19,7 @@ members = [
     "utils/wall-geometry",
     "video/dynamiccompositor",
     "video/standbysrc",
+    "video/terminal",
     "video/wallwarp",
 ]
 resolver = "3"
@@ -32,6 +33,7 @@ rust-version = "1.96.0"
 version = "0.1.0"
 
 [workspace.dependencies]
+ab_glyph = "0.2.33"
 anyhow = "1.0.105"
 atomic_refcell = "0.1.14"
 cairo-rs = "0.22.11"
@@ -59,8 +61,10 @@ sha2 = "0.11.2"
 # The tch of cohere-transcribe-rs: libtorch bindings link only once.
 tch = "0.20.0"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+unicode-width = "0.2.3"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 usls = { git = "https://github.com/jamjamjon/usls", rev = "c15ad77c1879dbf1117376d34d3022a325cd9cdc", default-features = false, features = ["vision", "ort-download-binaries", "ort-api-28"] }
+vte = "0.15.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
