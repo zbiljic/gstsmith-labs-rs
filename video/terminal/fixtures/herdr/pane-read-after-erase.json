@@ -1,0 +1,16 @@
+{
+  "id": "read",
+  "result": {
+    "type": "pane_read",
+    "read": {
+      "pane_id": "w1:p1",
+      "workspace_id": "w1",
+      "tab_id": "w1:t1",
+      "source": "visible",
+      "format": "ansi",
+      "text": "\u001b[0m\u001b[1m\u001b[38;5;1mbold red\u001b[0m \u001b[0m\u001b[38;5;45mindexed 45\u001b[0m \u001b[0m\u001b[38;2;255;128;0mrgb orange\u001b[0m \u001b[0m\u001b[7minverse\u001b[0m\r\nLatin: Čačak Đurđevdan šž — Cyrillic: Ћирилица Љубав Џеп\r\nwide: 中文 ok\r\n\r\ncounter:    19\r\ndone, idle",
+      "revision": 0,
+      "truncated": false
+    }
+  }
+}

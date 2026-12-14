@@ -1,0 +1,7 @@
+{"id": "sub", "result": {"type": "subscription_started"}}
+{"data": {"agent": "demo", "agent_status": "working", "pane_id": "w1:p1", "workspace_id": "w1"}, "event": "pane.agent_status_changed"}
+{"data": {"agent": "demo", "agent_status": "blocked", "pane_id": "w1:p1", "workspace_id": "w1"}, "event": "pane.agent_status_changed"}
+{"data": {"agent": "demo", "agent_status": "done", "pane_id": "w1:p1", "workspace_id": "w1"}, "event": "pane.agent_status_changed"}
+{"data": {"agent": "demo", "agent_status": "unknown", "pane_id": "w1:p1", "workspace_id": "w1"}, "event": "pane.agent_status_changed"}
+{"data": {"pane_id": "w1:p2", "type": "pane_exited", "workspace_id": "w1"}, "event": "pane_exited"}
+{"data": {"pane_id": "w1:p1", "type": "pane_closed", "workspace_id": "w1"}, "event": "pane_closed"}

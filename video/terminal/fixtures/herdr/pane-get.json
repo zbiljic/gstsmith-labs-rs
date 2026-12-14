@@ -1,0 +1,23 @@
+{
+  "id": "get",
+  "result": {
+    "type": "pane_info",
+    "pane": {
+      "pane_id": "w1:p1",
+      "terminal_id": "term_0000000000000001",
+      "workspace_id": "w1",
+      "tab_id": "w1:t1",
+      "focused": false,
+      "agent": "demo",
+      "agent_status": "working",
+      "label": "build",
+      "title": "private title",
+      "scroll": {
+        "offset_from_bottom": 0,
+        "max_offset_from_bottom": 0,
+        "viewport_rows": 23
+      },
+      "revision": 0
+    }
+  }
+}

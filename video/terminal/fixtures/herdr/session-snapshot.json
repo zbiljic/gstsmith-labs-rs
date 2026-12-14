@@ -1,0 +1,97 @@
+{
+  "id": "snapshot",
+  "result": {
+    "type": "session_snapshot",
+    "snapshot": {
+      "version": "0.9.5",
+      "protocol": 22,
+      "focused_workspace_id": "w1",
+      "focused_tab_id": "w1:t1",
+      "focused_pane_id": "w1:p2",
+      "workspaces": [
+        {
+          "workspace_id": "w1",
+          "label": "demo"
+        }
+      ],
+      "tabs": [
+        {
+          "tab_id": "w1:t1",
+          "workspace_id": "w1",
+          "label": "demo"
+        }
+      ],
+      "panes": [
+        {
+          "pane_id": "w1:p1",
+          "terminal_id": "term_0000000000000001",
+          "workspace_id": "w1",
+          "tab_id": "w1:t1",
+          "focused": false,
+          "agent": "demo",
+          "agent_status": "working",
+          "label": "build",
+          "title": "private title",
+          "scroll": {
+            "offset_from_bottom": 0,
+            "max_offset_from_bottom": 0,
+            "viewport_rows": 23
+          },
+          "revision": 0
+        },
+        {
+          "pane_id": "w1:p2",
+          "terminal_id": "term_0000000000000002",
+          "workspace_id": "w1",
+          "tab_id": "w1:t1",
+          "focused": true,
+          "agent_status": "unknown",
+          "scroll": {
+            "offset_from_bottom": 0,
+            "max_offset_from_bottom": 0,
+            "viewport_rows": 44
+          },
+          "revision": 0
+        }
+      ],
+      "layouts": [
+        {
+          "workspace_id": "w1",
+          "tab_id": "w1:t1",
+          "zoomed": false,
+          "area": {
+            "x": 0,
+            "y": 0,
+            "width": 164,
+            "height": 46
+          },
+          "focused_pane_id": "w1:p2",
+          "panes": [
+            {
+              "pane_id": "w1:p1",
+              "focused": false,
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "width": 82,
+                "height": 25
+              }
+            },
+            {
+              "pane_id": "w1:p2",
+              "focused": true,
+              "rect": {
+                "x": 82,
+                "y": 0,
+                "width": 82,
+                "height": 46
+              }
+            }
+          ],
+          "splits": []
+        }
+      ],
+      "agents": []
+    }
+  }
+}

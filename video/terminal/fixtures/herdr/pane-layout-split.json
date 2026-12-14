@@ -1,0 +1,41 @@
+{
+  "id": "layout",
+  "result": {
+    "type": "pane_layout",
+    "layout": {
+      "workspace_id": "w1",
+      "tab_id": "w1:t1",
+      "zoomed": false,
+      "area": {
+        "x": 0,
+        "y": 0,
+        "width": 164,
+        "height": 46
+      },
+      "focused_pane_id": "w1:p2",
+      "panes": [
+        {
+          "pane_id": "w1:p1",
+          "focused": false,
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 82,
+            "height": 25
+          }
+        },
+        {
+          "pane_id": "w1:p2",
+          "focused": true,
+          "rect": {
+            "x": 82,
+            "y": 0,
+            "width": 82,
+            "height": 46
+          }
+        }
+      ],
+      "splits": []
+    }
+  }
+}
