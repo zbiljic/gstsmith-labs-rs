@@ -1,0 +1,28 @@
+{
+  "records": [
+    {
+      "state": "working",
+      "progress": 40,
+      "app": "demo",
+      "effective_app": "demo",
+      "updated_at": "2026-12-15T01:54:16.826217Z",
+      "owner": {
+        "pid": 4242,
+        "name": "bash"
+      }
+    },
+    {
+      "id": "build",
+      "state": "blocked",
+      "kind": "auth",
+      "title": "cHJpdmF0ZSB0aXRsZQ==",
+      "msg": "private message",
+      "effective_app": "demo",
+      "updated_at": "2026-12-15T01:54:17.000000Z",
+      "owner": {
+        "pid": 4242,
+        "name": "bash"
+      }
+    }
+  ]
+}

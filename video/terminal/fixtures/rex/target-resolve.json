@@ -1,0 +1,18 @@
+{
+  "results": [
+    {
+      "query": "block:01a27768-570e-7a8b-b815-fe09e23296a1",
+      "status": "resolved",
+      "target": {
+        "kind": "session",
+        "session_id": "session:01a27768-570e-79df-9ece-fcf7e31b79eb",
+        "label": "fixtures"
+      }
+    },
+    {
+      "query": "block:01a20000-0000-7000-8000-000000000000",
+      "status": "not_found",
+      "reason": "no open block has ID \"block:01a20000-0000-7000-8000-000000000000\""
+    }
+  ]
+}

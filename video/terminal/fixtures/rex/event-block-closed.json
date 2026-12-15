@@ -1,0 +1,16 @@
+{
+  "type": "session_event",
+  "payload": {
+    "session_id": "session:01a27768-570e-79df-9ece-fcf7e31b79eb",
+    "event": {
+      "type": "block_closed",
+      "payload": {
+        "block_id": "block:01a27768-570e-7a8b-b815-fe09e23296a1",
+        "creator_name": "com.superlogical.terminal",
+        "flavor": "com.superlogical.terminal.shell",
+        "label": "build",
+        "reason": "exit"
+      }
+    }
+  }
+}
