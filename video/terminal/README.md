@@ -63,7 +63,8 @@ the source reconnects to the same block, which then runs whatever Rex
 started in it.
 
 Herdr Core is not supported yet. See [what Herdr exposes](fixtures/herdr/)
-and [what Rex exposes](fixtures/rex/).
+and [what Rex exposes](fixtures/rex/). Both providers pass the same
+conformance scenario against mocks built from those payloads.
 
 ## Properties
 
