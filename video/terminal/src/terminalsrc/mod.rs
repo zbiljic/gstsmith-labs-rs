@@ -19,6 +19,8 @@ pub enum ProviderKind {
     Fixture,
     /// The Herdr TUI server.
     Herdr,
+    /// A Rex server.
+    Rex,
 }
 
 pub fn register(plugin: &gst::Plugin) -> Result<(), glib::BoolError> {

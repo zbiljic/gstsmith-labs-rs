@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 pub mod fixture;
 pub mod herdr;
+pub mod rex;
 
 /// A program's reported state, in the vocabulary of OSC 7501.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +45,37 @@ impl Status {
     }
 }
 
+/// What a blocked program waits for, in the vocabulary of OSC 7501.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Permission,
+    Question,
+    /// A password, token or other credential.
+    Auth,
+}
+
+impl Kind {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Permission => "permission",
+            Self::Question => "question",
+            Self::Auth => "auth",
+        }
+    }
+
+    /// A kind this crate does not know is left out, as OSC 7501 asks.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "permission" => Self::Permission,
+            "question" => Self::Question,
+            "auth" => Self::Auth,
+            _ => return None,
+        })
+    }
+}
+
 /// The current report of one program in a terminal. Titles, messages and
 /// command arguments are never kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +85,8 @@ pub struct ProgramRecord {
     pub app: Option<String>,
     /// 0 to 100.
     pub progress: Option<u8>,
+    /// For `blocked`, what the program waits for, when it says.
+    pub kind: Option<Kind>,
 }
 
 /// Records of one terminal generation by record ID. `None` is the

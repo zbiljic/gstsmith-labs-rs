@@ -166,6 +166,7 @@ pub fn records(agent: Option<&str>, status: Option<&str>) -> Records {
                 status,
                 app: agent.and_then(bounded_label),
                 progress: None,
+                kind: None,
             },
         );
     }

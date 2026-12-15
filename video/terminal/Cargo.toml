@@ -36,6 +36,7 @@ vte = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 socket2 = { workspace = true }
+tungstenite = { workspace = true }
 
 [features]
 static = []

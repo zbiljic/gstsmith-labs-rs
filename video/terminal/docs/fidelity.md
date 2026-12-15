@@ -12,5 +12,13 @@ two cells, and combining marks are drawn over their base. A glyph missing
 from the font is drawn as a box. Herdr reports no cursor and no exact
 column count: the grid can have one blank column too many.
 
+Rex returns the scrollback and then the screen as escape sequences, one
+line per row, and reports the exact size; the source decodes the last rows
+into a fresh grid. Rex sends at most 1 MiB at once, and a terminal keeps
+up to about 100,000 lines, so a long-lived terminal can become too large
+to read: tens of thousands of short coloured lines are enough. It then
+reports `disconnected` with reason `too-large` until its scrollback is
+cleared.
+
 Glyphs are rasterised by [ab_glyph](https://docs.rs/ab_glyph/), in Rust,
 with no shaping or fallback fonts.

@@ -27,6 +27,16 @@ gst-launch-1.0 -m \
   ! autovideosink
 ```
 
+Show a [Rex](https://www.superlogical.com/rex/) terminal by its full block
+ID, such as one from `rex block ls -q`:
+
+```sh
+gst-launch-1.0 -m \
+  terminalsrc provider=rex terminal-id="$BLOCK_ID" \
+  ! videoconvert \
+  ! autovideosink
+```
+
 The source never types into, focuses, scrolls or resizes the terminal. It
 does not answer terminal queries, follow links or touch the clipboard.
 
@@ -36,12 +46,24 @@ does not answer terminal queries, follow links or touch the clipboard.
 | --- | --- | --- |
 | `fixture` | A built-in script, `demo`, `idle` or `flaky`, or an absolute path to a script in the same JSON form as [fixtures/replay](fixtures/replay/) | A terminal of the script; empty selects the first |
 | `herdr` | Empty or `default` for the Herdr session this process runs in (`HERDR_SOCKET_PATH`, else `~/.config/herdr/herdr.sock`), or an absolute socket path | A pane ID such as `w1:p3` |
+| `rex` | Empty or `default` for the server in `REX_SERVER`, else the user's own server; or an absolute socket path or `unix://` URL | A full block ID such as `block:01a2…`, never a label |
 
-A script step with `"drop": true` loses the connection; adding
+A script step's `"kind"` gives a `blocked` status its kind. A step with
+`"drop": true` loses the connection; adding
 `"down_ms": N` keeps the host unreachable for N milliseconds, as when it
 restarts.
 
-Herdr Core is not supported yet. See [what Herdr exposes](fixtures/herdr/).
+Herdr reports one agent state per pane, as the default record. Rex reports
+the [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)
+records of the programs in a terminal by ID, with app, progress and, for
+`blocked`, what the program waits for: a `terminal-status` record then also
+has `kind` (`permission`, `question` or `auth`). Rex never reuses a block
+ID and restores its blocks under the same IDs when its server restarts, so
+the source reconnects to the same block, which then runs whatever Rex
+started in it.
+
+Herdr Core is not supported yet. See [what Herdr exposes](fixtures/herdr/)
+and [what Rex exposes](fixtures/rex/).
 
 ## Properties
 
@@ -51,7 +73,7 @@ All but `stats` are set before playback.
 | --- | --- | --- |
 | `provider` | `none` | The terminal host. Starting or listing terminals without one fails. |
 | `endpoint` | empty | Where the host is, as above |
-| `terminal-id` | empty | The terminal to show; required for `herdr` |
+| `terminal-id` | empty | The terminal to show; required for `herdr` and `rex` |
 | `capture-rate` | 5 | Most reads per second, from 0.1 to 30. A slow read delays the next one rather than queueing more. |
 | `font` | empty | A monospace font file, with `#N` for a face of a collection. Empty tries DejaVu Sans Mono, Menlo and Consolas at their usual paths. A `-Bold` sibling becomes the bold face. |
 | `font-size` | 0 | Largest line height in pixels. 0 fits the terminal to the frame. |

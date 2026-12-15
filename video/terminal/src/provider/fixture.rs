@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use super::{
-    Cancel, Descriptor, ProgramRecord, Provider, ProviderError, ProviderEvent, Session, Status,
-    bounded_label,
+    Cancel, Descriptor, Kind, ProgramRecord, Provider, ProviderError, ProviderEvent, Session,
+    Status, bounded_label,
 };
 use crate::screen::Screen;
 
@@ -59,6 +59,9 @@ struct Step {
     app: Option<String>,
     #[serde(default)]
     progress: Option<u8>,
+    /// For `blocked`: `permission`, `question` or `auth`.
+    #[serde(default)]
+    kind: Option<String>,
     /// Lose the connection here.
     #[serde(default)]
     drop: bool,
@@ -220,6 +223,7 @@ impl FixtureSession {
                     status,
                     app: step.app.as_deref().and_then(bounded_label),
                     progress: step.progress.map(|progress| progress.min(100)),
+                    kind: step.kind.as_deref().and_then(Kind::parse),
                 });
                 events.push(ProviderEvent::Status { id: None, record });
             }

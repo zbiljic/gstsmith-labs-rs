@@ -94,14 +94,31 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn provider(settings: &Settings) -> Result<Arc<dyn Provider>, ProviderError> {
     match settings.provider {
         ProviderKind::None => Err(ProviderError::Config(
-            "choose a provider: fixture or herdr".to_owned(),
+            "choose a provider: fixture, herdr or rex".to_owned(),
         )),
         ProviderKind::Herdr => herdr(settings),
         ProviderKind::Fixture => Ok(Arc::new(Fixture::new(
             &settings.endpoint,
             &settings.terminal_id,
         )?)),
+        ProviderKind::Rex => rex(settings),
     }
+}
+
+#[cfg(unix)]
+fn rex(settings: &Settings) -> Result<Arc<dyn Provider>, ProviderError> {
+    Ok(Arc::new(crate::provider::rex::Rex::new(
+        &settings.endpoint,
+        &settings.terminal_id,
+        REQUEST_TIMEOUT,
+    )?))
+}
+
+#[cfg(not(unix))]
+fn rex(_settings: &Settings) -> Result<Arc<dyn Provider>, ProviderError> {
+    Err(ProviderError::Config(
+        "Rex needs Unix domain sockets".to_owned(),
+    ))
 }
 
 #[cfg(unix)]
@@ -133,6 +150,9 @@ fn records_value(records: &Records) -> gst::Array {
         }
         if let Some(progress) = record.progress {
             structure.set("progress", u32::from(progress));
+        }
+        if let Some(kind) = record.kind {
+            structure.set("kind", kind.as_str());
         }
         structure.to_send_value()
     }))
@@ -375,14 +395,19 @@ impl ObjectImpl for TerminalSrc {
                     .nick("Endpoint")
                     .blurb(
                         "Herdr: empty or \"default\" for this session's socket, or an \
-                         absolute socket path. Fixture: a built-in script (demo, idle, \
-                         flaky) or an absolute path to a script",
+                         absolute socket path. Rex: empty or \"default\" for REX_SERVER or \
+                         the user's server, an absolute socket path or a unix:// URL. \
+                         Fixture: a built-in script (demo, idle, flaky) or an absolute \
+                         path to a script",
                     )
                     .mutable_ready()
                     .build(),
                 glib::ParamSpecString::builder("terminal-id")
                     .nick("Terminal ID")
-                    .blurb("The opaque ID of the terminal to show, such as a Herdr pane ID")
+                    .blurb(
+                        "The opaque ID of the terminal to show, such as a Herdr pane ID or \
+                         a Rex block ID",
+                    )
                     .mutable_ready()
                     .build(),
                 glib::ParamSpecDouble::builder("capture-rate")
@@ -566,7 +591,9 @@ impl BaseSrcImpl for TerminalSrc {
             Some(font) => gst::info!(CAT, imp = self, "font {font}"),
             None => gst::warning!(CAT, imp = self, "no monospace font found: drawing boxes"),
         }
-        if settings.provider == ProviderKind::Herdr && settings.terminal_id.is_empty() {
+        if matches!(settings.provider, ProviderKind::Herdr | ProviderKind::Rex)
+            && settings.terminal_id.is_empty()
+        {
             return Err(config("select a terminal with terminal-id".to_owned()));
         }
         let provider = provider(&settings).map_err(|error| config(error.to_string()))?;
