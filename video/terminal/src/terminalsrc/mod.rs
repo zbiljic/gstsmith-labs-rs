@@ -19,6 +19,8 @@ pub enum ProviderKind {
     Fixture,
     /// The Herdr TUI server.
     Herdr,
+    /// A Herdr Core server.
+    HerdrCore,
     /// A Rex server.
     Rex,
 }

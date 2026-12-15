@@ -396,6 +396,193 @@ impl Host for MockHerdr {
     }
 }
 
+/// The Herdr Core socket: JSON lines, frames after a framed `hello`,
+/// events on a held plain subscription.
+struct MockHerdrCore(Arc<Mock>);
+
+impl MockHerdrCore {
+    const TERMINAL: &str = "t1";
+
+    fn start() -> Self {
+        let mock = Mock::new("herdr-core");
+        mock.serve(Self::handle);
+        Self(mock)
+    }
+
+    /// The terminal's facts at a step. Its exit reaches the session only
+    /// as an event, so the scenario can connect to it again, as to the
+    /// other hosts' terminals.
+    fn facts(step: usize) -> Value {
+        let mut facts = fixture("herdr-core/terminal-get.json")["result"].clone();
+        facts["status"]["state"] = Value::from(if step == 0 { "working" } else { "done" });
+        facts
+    }
+
+    fn error(id: &Value, kind: &str) -> Value {
+        json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000, "message": kind,
+            "data": {"kind": kind}}})
+    }
+
+    fn handle(mock: &Arc<Mock>, stream: UnixStream) {
+        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() {
+            return;
+        }
+        let request: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+        let id = request.get("id").cloned().unwrap_or(Value::Null);
+        let method = request.get("method").and_then(Value::as_str).unwrap_or("");
+        let terminal = request
+            .pointer("/params/terminal")
+            .and_then(Value::as_str)
+            .unwrap_or(Self::TERMINAL);
+        let mut writer = stream;
+        let mut send = |value: &Value| {
+            let mut text = value.to_string();
+            text.push('\n');
+            writer.write_all(text.as_bytes()).is_ok()
+        };
+        let reply = |result: Value| json!({"jsonrpc": "2.0", "id": id, "result": result});
+        if terminal != Self::TERMINAL {
+            send(&Self::error(&id, "not_found"));
+            return;
+        }
+        match method {
+            "hello" => {
+                if send(&fixture("herdr-core/hello.json")) {
+                    Self::framed(mock, reader);
+                }
+            }
+            "terminal.get" => {
+                send(&reply(Self::facts(mock.step())));
+            }
+            "terminal.list" => {
+                send(&fixture("herdr-core/terminal-list.json"));
+            }
+            "events.subscribe" => {
+                let step = mock.step();
+                let snapshot = json!({"seq": 2, "terminals": [Self::facts(step)]});
+                if !send(&reply(snapshot)) {
+                    return;
+                }
+                // The recorded events of the demo: done, then its exit.
+                let recorded: Vec<Value> =
+                    std::fs::read_to_string(format!("{FIXTURES}/herdr-core/events.jsonl"))
+                        .expect("events")
+                        .lines()
+                        .map(|line| serde_json::from_str(line).expect("event"))
+                        .collect();
+                let at = |seq: u64| {
+                    recorded
+                        .iter()
+                        .find(|event| event.pointer("/params/seq") == Some(&Value::from(seq)))
+                        .cloned()
+                        .expect("recorded event")
+                };
+                let mut told = step;
+                while !mock.stopped.load(Ordering::SeqCst) {
+                    let now = mock.step();
+                    if now > told {
+                        told = now;
+                        let event = if now == 1 { at(8) } else { at(11) };
+                        if !send(&event) {
+                            return;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+            _ => {
+                send(&Self::error(&id, "method_not_found"));
+            }
+        }
+    }
+
+    /// Frames after `hello`: attaches on channel 0, each answered with
+    /// the step's facts and first paint on a channel of its own.
+    fn framed(mock: &Arc<Mock>, mut reader: BufReader<UnixStream>) {
+        use std::io::Read as _;
+        let mut writer = reader.get_ref().try_clone().expect("clone");
+        let mut channel = 0_u32;
+        loop {
+            let mut header = [0_u8; super::herdr_core::HEADER];
+            if reader.read_exact(&mut header).is_err() {
+                return;
+            }
+            let (from, kind, length) = super::herdr_core::header(&header).expect("header");
+            let mut payload = vec![0_u8; length];
+            if reader.read_exact(&mut payload).is_err() {
+                return;
+            }
+            if from != 0 || kind != super::herdr_core::DATA {
+                continue;
+            }
+            let request: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
+            let id = request.get("id").cloned().unwrap_or(Value::Null);
+            let terminal = request.pointer("/params/terminal").and_then(Value::as_str);
+            let step = mock.step();
+            let mut frames = Vec::new();
+            let observe = request.pointer("/params/observe") == Some(&json!(true));
+            if !observe {
+                // Only an observer leaves the terminal's input alone.
+                frames.push((
+                    0,
+                    Self::error(&id, "invalid_params").to_string().into_bytes(),
+                ));
+            } else if terminal == Some(Self::TERMINAL) {
+                channel += 1;
+                let result = json!({"channel": channel, "terminal": Self::facts(step),
+                    "automatic_input": true, "resize_notifications": false});
+                let reply = json!({"jsonrpc": "2.0", "id": id, "result": result});
+                frames.push((0, reply.to_string().into_bytes()));
+                let paint = fixture(if step == 0 {
+                    "herdr-core/paint-before-erase.json"
+                } else {
+                    "herdr-core/paint-after-erase.json"
+                });
+                let paint = paint["data"].as_str().expect("paint").as_bytes().to_vec();
+                // In two frames, as a large paint comes.
+                let (first, second) = paint.split_at(paint.len() / 2);
+                frames.push((channel, first.to_vec()));
+                frames.push((channel, second.to_vec()));
+            } else {
+                frames.push((0, Self::error(&id, "not_found").to_string().into_bytes()));
+            }
+            for (to, bytes) in frames {
+                let frame = super::herdr_core::frame(to, super::herdr_core::DATA, &bytes);
+                if writer.write_all(&frame).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+impl Host for MockHerdrCore {
+    fn provider(&self, terminal_id: &str) -> Box<dyn Provider> {
+        let endpoint = self.0.path.to_str().expect("path");
+        Box::new(
+            super::herdr_core::HerdrCore::new(endpoint, terminal_id, TIMEOUT).expect("herdr core"),
+        )
+    }
+
+    fn terminal(&self) -> &str {
+        Self::TERMINAL
+    }
+
+    fn unknown(&self) -> &'static str {
+        "t9"
+    }
+
+    fn advance(&self) {
+        self.0.step.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn stop(&self) {
+        self.0.stop();
+    }
+}
+
 /// The Rex control API: a WebSocket of JSON requests, replies and
 /// numbered events.
 struct MockRex(Arc<Mock>);
@@ -602,6 +789,11 @@ fn herdr_conforms() {
 #[test]
 fn rex_conforms() {
     conformance(&MockRex::start());
+}
+
+#[test]
+fn herdr_core_conforms() {
+    conformance(&MockHerdrCore::start());
 }
 
 /// A resize between the size and the screen read drops that screen.

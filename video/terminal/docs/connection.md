@@ -39,9 +39,9 @@ generation.
 
 `ended` is final and shows the slate from the next frame whatever the grace
 period, after `terminal-hold` `cleared` when it ends a hold: the terminal
-exited or closed, was never there (`not-found`), or another terminal now has
-its pane ID (`replaced`). Stopping the element also drops a held screen. Bad
-configuration fails the change to PAUSED.
+exited or closed, was never there (`not-found`), another terminal now has its
+ID (`replaced`), or its host stopped it (`stopped`). Stopping the element also
+drops a held screen. Bad configuration fails the change to PAUSED.
 
 A mixer that composes several terminals should hide or detach an input when
 its hold ends without a recovery (`terminal-hold` `expired` or `cleared`, or

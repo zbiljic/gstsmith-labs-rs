@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 mod conformance;
 pub mod fixture;
 pub mod herdr;
+pub mod herdr_core;
 pub mod rex;
 
 /// A program's reported state, in the vocabulary of OSC 7501.
@@ -108,6 +109,23 @@ pub fn bounded_label(text: &str) -> Option<String> {
         .take(MAX_LABEL)
         .collect();
     (!text.is_empty()).then_some(text)
+}
+
+/// The longest OSC 7501 sequence, and so the longest record ID.
+const MAX_RECORD_ID: usize = 4096;
+
+/// A record ID: the root record's is empty or left out. IDs are kept
+/// whole, so two records never merge into one.
+#[must_use]
+pub fn record_id(id: Option<&str>) -> Option<String> {
+    id.filter(|id| !id.is_empty()).map(|id| {
+        let id: String = id.chars().filter(|c| !c.is_control()).collect();
+        let mut end = id.len().min(MAX_RECORD_ID);
+        while !id.is_char_boundary(end) {
+            end -= 1;
+        }
+        id.get(..end).unwrap_or_default().to_owned()
+    })
 }
 
 /// One change seen by a provider session.

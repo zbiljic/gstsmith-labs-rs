@@ -22,7 +22,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Kind, ProgramRecord, ProviderError, Records, Status, bounded_label};
+use super::{Kind, ProgramRecord, ProviderError, Records, Status, bounded_label, record_id};
 use crate::screen::{MAX_COLUMNS, MAX_ROWS, Screen};
 
 #[cfg(unix)]
@@ -77,22 +77,6 @@ pub fn is_block_id(id: &str) -> bool {
         && groups
             .iter()
             .all(|group| group.chars().all(|c| c.is_ascii_hexdigit()))
-}
-
-/// The longest OSC 7501 sequence, and so the longest record ID.
-const MAX_RECORD_ID: usize = 4096;
-
-/// A record ID: Rex writes the root record's as empty or leaves it out.
-/// IDs are kept whole, so two records never merge into one.
-fn record_id(id: Option<&str>) -> Option<String> {
-    id.filter(|id| !id.is_empty()).map(|id| {
-        let id: String = id.chars().filter(|c| !c.is_control()).collect();
-        let mut end = id.len().min(MAX_RECORD_ID);
-        while !id.is_char_boundary(end) {
-            end -= 1;
-        }
-        id.get(..end).unwrap_or_default().to_owned()
-    })
 }
 
 /// A record in this crate's terms. A state this crate does not know is

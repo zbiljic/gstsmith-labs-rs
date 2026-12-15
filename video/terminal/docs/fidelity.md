@@ -20,5 +20,11 @@ to read: tens of thousands of short coloured lines are enough. It then
 reports `disconnected` with reason `too-large` until its scrollback is
 cleared.
 
+Herdr Core sends the whole screen as escape sequences when an observer
+attaches, in the same form as a Herdr read, and reports the exact size; each
+read is such an attach, decoded into a fresh grid. A terminal read while no
+person is attached has the core's headless size, by default 200×120, so its
+text is small in a 1280 × 720 frame.
+
 Glyphs are rasterised by [ab_glyph](https://docs.rs/ab_glyph/), in Rust,
 with no shaping or fallback fonts.

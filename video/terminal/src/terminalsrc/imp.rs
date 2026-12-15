@@ -94,15 +94,32 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 fn provider(settings: &Settings) -> Result<Arc<dyn Provider>, ProviderError> {
     match settings.provider {
         ProviderKind::None => Err(ProviderError::Config(
-            "choose a provider: fixture, herdr or rex".to_owned(),
+            "choose a provider: fixture, herdr, herdr-core or rex".to_owned(),
         )),
         ProviderKind::Herdr => herdr(settings),
         ProviderKind::Fixture => Ok(Arc::new(Fixture::new(
             &settings.endpoint,
             &settings.terminal_id,
         )?)),
+        ProviderKind::HerdrCore => herdr_core(settings),
         ProviderKind::Rex => rex(settings),
     }
+}
+
+#[cfg(unix)]
+fn herdr_core(settings: &Settings) -> Result<Arc<dyn Provider>, ProviderError> {
+    Ok(Arc::new(crate::provider::herdr_core::HerdrCore::new(
+        &settings.endpoint,
+        &settings.terminal_id,
+        REQUEST_TIMEOUT,
+    )?))
+}
+
+#[cfg(not(unix))]
+fn herdr_core(_settings: &Settings) -> Result<Arc<dyn Provider>, ProviderError> {
+    Err(ProviderError::Config(
+        "Herdr Core needs Unix domain sockets".to_owned(),
+    ))
 }
 
 #[cfg(unix)]
@@ -395,7 +412,9 @@ impl ObjectImpl for TerminalSrc {
                     .nick("Endpoint")
                     .blurb(
                         "Herdr: empty or \"default\" for this session's socket, or an \
-                         absolute socket path. Rex: empty or \"default\" for REX_SERVER or \
+                         absolute socket path. Herdr Core: empty or \"default\" for HC_SOCKET \
+                         or the socket of HC_SESSION, or an absolute socket path. Rex: empty or \
+                         \"default\" for REX_SERVER or \
                          the user's server, an absolute socket path or a unix:// URL. \
                          Fixture: a built-in script (demo, idle, flaky) or an absolute \
                          path to a script",
@@ -405,8 +424,8 @@ impl ObjectImpl for TerminalSrc {
                 glib::ParamSpecString::builder("terminal-id")
                     .nick("Terminal ID")
                     .blurb(
-                        "The opaque ID of the terminal to show, such as a Herdr pane ID or \
-                         a Rex block ID",
+                        "The opaque ID of the terminal to show, such as a Herdr pane ID, a \
+                         Herdr Core terminal (t7 or a name) or a Rex block ID",
                     )
                     .mutable_ready()
                     .build(),
@@ -591,8 +610,10 @@ impl BaseSrcImpl for TerminalSrc {
             Some(font) => gst::info!(CAT, imp = self, "font {font}"),
             None => gst::warning!(CAT, imp = self, "no monospace font found: drawing boxes"),
         }
-        if matches!(settings.provider, ProviderKind::Herdr | ProviderKind::Rex)
-            && settings.terminal_id.is_empty()
+        if matches!(
+            settings.provider,
+            ProviderKind::Herdr | ProviderKind::HerdrCore | ProviderKind::Rex
+        ) && settings.terminal_id.is_empty()
         {
             return Err(config("select a terminal with terminal-id".to_owned()));
         }
