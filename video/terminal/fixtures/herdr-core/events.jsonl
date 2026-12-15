@@ -1,0 +1,15 @@
+{"id": 1, "jsonrpc": "2.0", "result": {"channel": null, "seq": 0, "terminals": []}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"address": "t1", "argv": ["/home/user/demo/fixdemo.sh"], "cols": 80, "created_ms": 1797340110534, "cwd": "/home/user/demo", "die_with_parent": false, "exit_code": null, "finished_ms": null, "identity": "ghostty", "keep": false, "labels": {"fixture": "demo"}, "name": "demo", "notify": false, "parent": null, "pid": 4242, "reason": null, "reported": false, "rm": false, "rows": 24, "screen": "exact", "signal": null, "state": "live", "status": null, "status_ms": null, "template": null, "title": "", "turn": 0}, "seq": 1, "terminal": "t1", "type": "created"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"records": {}, "reported": true, "status": {"app": "demo", "state": "working"}}, "seq": 2, "terminal": "t1", "type": "status"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"argv": ["/bin/bash", "/home/user/demo/fixdemo.sh"], "cwd": "/home/user/demo", "name": "bash", "pid": 4242}, "seq": 3, "terminal": "t1", "type": "foreground"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"cols": 200, "rows": 120}, "seq": 4, "terminal": "t1", "type": "size"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"records": {"build": {"app": "cargo", "progress": 40, "state": "working", "title": "Building secret"}}, "reported": true, "status": {"app": "demo", "state": "working"}}, "seq": 5, "terminal": "t1", "type": "status"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"records": {"build": {"app": "cargo", "progress": 40, "state": "working", "title": "Building secret"}, "build/test": {"kind": "question", "msg": "Run the tests?", "state": "blocked"}}, "reported": true, "status": {"app": "demo", "state": "working"}}, "seq": 6, "terminal": "t1", "type": "status"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"records": {}, "reported": true, "status": {"app": "demo", "state": "working"}}, "seq": 7, "terminal": "t1", "type": "status"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"records": {}, "reported": true, "status": {"app": "demo", "state": "done"}}, "seq": 8, "terminal": "t1", "type": "status"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"state": "done", "turn": 1}, "seq": 9, "terminal": "t1", "type": "turn"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"records": {}, "reported": true, "status": null}, "seq": 10, "terminal": "t1", "type": "status"}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {"exit_code": 0, "finished_ms": 1797340122971, "reason": "exited", "signal": null}, "seq": 11, "terminal": "t1", "type": "finished"}}
+{"jsonrpc": "2.0", "method": "heartbeat", "params": {"seq": 11}}
+{"jsonrpc": "2.0", "method": "event", "params": {"data": {}, "seq": 17, "terminal": "t1", "type": "removed"}}
+{"jsonrpc": "2.0", "method": "heartbeat", "params": {"seq": 17}}

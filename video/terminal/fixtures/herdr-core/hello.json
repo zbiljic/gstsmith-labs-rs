@@ -1,0 +1,56 @@
+{
+  "id": 0,
+  "jsonrpc": "2.0",
+  "result": {
+    "core": {
+      "id": "5f2b8e0c41d9a7360c8e1b2f9d4a6c71",
+      "name": "host"
+    },
+    "features": [
+      "framed",
+      "attach",
+      "events",
+      "status",
+      "shell",
+      "resize_notifications",
+      "automatic_input"
+    ],
+    "framed": true,
+    "generation": 1,
+    "methods": [
+      "hello",
+      "server.status",
+      "server.stop",
+      "server.restart",
+      "terminal.run",
+      "templates.list",
+      "terminal.list",
+      "terminal.get",
+      "terminal.kill",
+      "terminal.rm",
+      "terminal.keep",
+      "terminal.label",
+      "terminal.read",
+      "terminal.attach",
+      "terminal.send",
+      "terminal.wait",
+      "terminal.keys",
+      "terminal.interrupt",
+      "terminal.put",
+      "machine.exec",
+      "file.read",
+      "file.write",
+      "file.edit",
+      "doc.get",
+      "doc.set",
+      "events.subscribe",
+      "machine.add",
+      "machine.list",
+      "machine.connect",
+      "machine.rename",
+      "machine.rm",
+      "rpc.discover"
+    ],
+    "version": "0.1.19"
+  }
+}

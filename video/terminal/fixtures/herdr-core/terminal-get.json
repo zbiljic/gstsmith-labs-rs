@@ -1,0 +1,49 @@
+{
+  "id": 1,
+  "jsonrpc": "2.0",
+  "result": {
+    "address": "t1",
+    "argv": [
+      "/home/user/demo/fixdemo.sh"
+    ],
+    "cols": 200,
+    "created_ms": 1797340110534,
+    "cwd": "/home/user/demo",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+      "argv": [
+        "/bin/bash",
+        "/home/user/demo/fixdemo.sh"
+      ],
+      "cwd": "/home/user/demo",
+      "name": "bash",
+      "pid": 4242
+    },
+    "identity": "ghostty",
+    "keep": false,
+    "labels": {
+      "fixture": "demo"
+    },
+    "name": "demo",
+    "notify": false,
+    "parent": null,
+    "pid": 4242,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+      "app": "demo",
+      "state": "working"
+    },
+    "status_ms": 1797340110877,
+    "template": null,
+    "title": "",
+    "turn": 0
+  }
+}
