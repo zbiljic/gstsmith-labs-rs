@@ -1,5 +1,5 @@
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gst::glib;
 use gst::prelude::*;
@@ -24,6 +24,9 @@ static CAT: LazyLock<gst::DebugCategory> = LazyLock::new(|| {
 const DEFAULT_CAPTURE_RATE: f64 = 5.0;
 const DEFAULT_BACKGROUND: u32 = 0xff10_1418;
 const DEFAULT_LIST_TIMEOUT_MS: u32 = 2000;
+const DEFAULT_DISCONNECT_GRACE_MS: u32 = 1000;
+/// A frozen picture never passes for live longer than this.
+const MAX_DISCONNECT_GRACE_MS: u32 = 10_000;
 /// How long one provider request may take before the connection counts
 /// as lost.
 #[cfg(unix)]
@@ -39,6 +42,7 @@ struct Settings {
     font: String,
     font_size: u32,
     background: u32,
+    disconnect_grace_ms: u32,
 }
 
 impl Default for Settings {
@@ -51,12 +55,13 @@ impl Default for Settings {
             font: String::new(),
             font_size: 0,
             background: DEFAULT_BACKGROUND,
+            disconnect_grace_ms: DEFAULT_DISCONNECT_GRACE_MS,
         }
     }
 }
 
-/// What the cached frame shows: a screen generation and revision, or the
-/// slate.
+/// What the cached frame shows: the generation that read the screen and
+/// its revision, or the slate.
 type FrameKey = Option<(u64, u64)>;
 
 #[derive(Default)]
@@ -185,6 +190,7 @@ impl TerminalSrc {
                 generation,
                 state,
                 reason,
+                hold,
             } => {
                 gst::info!(
                     CAT,
@@ -199,7 +205,28 @@ impl TerminalSrc {
                 if let Some(reason) = reason {
                     structure.set("reason", reason);
                 }
+                if let Some(hold) = hold {
+                    structure.set(
+                        "hold-ms",
+                        u64::try_from(hold.as_millis()).unwrap_or(u64::MAX),
+                    );
+                }
                 structure
+            }
+            Report::Hold {
+                generation,
+                outcome,
+            } => {
+                gst::info!(
+                    CAT,
+                    obj = element,
+                    "hold of generation {generation}: {}",
+                    outcome.as_str()
+                );
+                gst::Structure::builder("terminal-hold")
+                    .field("generation", generation)
+                    .field("outcome", outcome.as_str())
+                    .build()
             }
             Report::Status {
                 generation,
@@ -246,17 +273,25 @@ impl TerminalSrc {
 
     fn stats(&self) -> gst::Structure {
         let state = lock(&self.state);
-        let latest = state
-            .worker
-            .as_ref()
-            .map(|worker| (worker.shared().latest(), worker.shared().captures()));
-        let (latest, captures) = latest.unwrap_or((Latest::default(), 0));
+        let latest = state.worker.as_ref().map(|worker| {
+            let shared = worker.shared();
+            (
+                shared.latest(),
+                shared.captures(),
+                shared.holds(),
+                shared.hold_expiries(),
+            )
+        });
+        let (latest, captures, holds, hold_expiries) =
+            latest.unwrap_or((Latest::default(), 0, 0, 0));
         let mut structure = gst::Structure::builder("terminalsrc-stats")
             .field("captures", captures)
             .field("revisions", latest.revision)
             .field("redraws", state.redraws)
             .field("frames", state.frames)
             .field("skipped", state.skipped)
+            .field("holds", holds)
+            .field("hold-expiries", hold_expiries)
             .field("generation", latest.generation)
             .field(
                 "state",
@@ -381,12 +416,23 @@ impl ObjectImpl for TerminalSrc {
                     .default_value(DEFAULT_BACKGROUND)
                     .mutable_ready()
                     .build(),
+                glib::ParamSpecUInt::builder("disconnect-grace-ms")
+                    .nick("Disconnect grace")
+                    .blurb(
+                        "How long the last screen stays shown after the connection to the \
+                         host is lost, in milliseconds; 0 shows the slate at once",
+                    )
+                    .maximum(MAX_DISCONNECT_GRACE_MS)
+                    .default_value(DEFAULT_DISCONNECT_GRACE_MS)
+                    .mutable_ready()
+                    .build(),
                 glib::ParamSpecBoxed::builder::<gst::Structure>("stats")
                     .nick("Statistics")
                     .blurb(
                         "Reads (captures), screen changes (revisions), renders (redraws), \
-                         frames sent, frames skipped, connection generation and state, \
-                         and the font in use",
+                         frames sent, frames skipped, holds begun and holds that ended in \
+                         the slate (hold-expiries), connection generation and state, and \
+                         the font in use",
                     )
                     .read_only()
                     .build(),
@@ -446,6 +492,9 @@ impl ObjectImpl for TerminalSrc {
             }
             "font-size" => settings.font_size = value.get().unwrap_or(0),
             "background" => settings.background = value.get().unwrap_or(DEFAULT_BACKGROUND),
+            "disconnect-grace-ms" => {
+                settings.disconnect_grace_ms = value.get().unwrap_or(DEFAULT_DISCONNECT_GRACE_MS);
+            }
             _ => {}
         }
     }
@@ -460,6 +509,7 @@ impl ObjectImpl for TerminalSrc {
             "font" => settings.font.to_value(),
             "font-size" => settings.font_size.to_value(),
             "background" => settings.background.to_value(),
+            "disconnect-grace-ms" => settings.disconnect_grace_ms.to_value(),
             "stats" => {
                 drop(settings);
                 self.stats().to_value()
@@ -522,9 +572,13 @@ impl BaseSrcImpl for TerminalSrc {
         let provider = provider(&settings).map_err(|error| config(error.to_string()))?;
         let interval = Duration::from_secs_f64(1.0 / settings.capture_rate.clamp(0.1, 30.0));
         let weak = self.obj().downgrade();
+        let grace = Duration::from_millis(u64::from(
+            settings.disconnect_grace_ms.min(MAX_DISCONNECT_GRACE_MS),
+        ));
         let worker = Worker::spawn(
             provider,
             interval,
+            grace,
             Box::new(move |report| {
                 if let Some(element) = weak.upgrade() {
                     Self::report(&element, report);
@@ -639,8 +693,9 @@ impl PushSrcImpl for TerminalSrc {
         };
         let rate = info.fps();
         let pts = frame_time(index, rate);
-        // Wait first, then take the newest screen: a loss announced while
-        // waiting is never followed by the old screen.
+        // Wait first, then take the newest screen: an end announced while
+        // waiting is never followed by the old screen, nor is a hold that
+        // ran out.
         self.wait_until(pts)?;
         let mut guard = lock(&self.state);
         let state = &mut *guard;
@@ -651,10 +706,10 @@ impl PushSrcImpl for TerminalSrc {
             .ok_or(gst::FlowError::Flushing)?;
         let mut latest = shared.latest();
         let frame = loop {
-            let key: FrameKey = latest
-                .screen
+            let screen = latest.shown(Instant::now()).cloned();
+            let key: FrameKey = screen
                 .as_ref()
-                .map(|_| (latest.generation, latest.revision));
+                .map(|_| (latest.screen_generation, latest.revision));
             let cached = state
                 .cached
                 .as_ref()
@@ -676,7 +731,7 @@ impl PushSrcImpl for TerminalSrc {
                     height: info.height(),
                     stride,
                 };
-                match &latest.screen {
+                match &screen {
                     Some(screen) => renderer.render(screen, &mut canvas),
                     None => renderer.slate(&mut canvas),
                 }
@@ -685,10 +740,14 @@ impl PushSrcImpl for TerminalSrc {
                 state.cached = Some((key, frame.clone()));
                 frame
             };
-            // A loss while rendering voids the screen just drawn, even when
-            // a new generation is already back.
+            // An end or a run-out hold while rendering voids the screen just
+            // drawn, even when a new generation is already back; a hold
+            // across a reconnect does not.
             let now = shared.latest();
-            if key.is_none() || (now.screen.is_some() && now.generation == latest.generation) {
+            if key.is_none()
+                || (now.shown(Instant::now()).is_some()
+                    && now.screen_generation == latest.screen_generation)
+            {
                 break frame;
             }
             latest = now;

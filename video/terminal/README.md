@@ -56,7 +56,8 @@ All but `stats` are set before playback.
 | `font` | empty | A monospace font file, with `#N` for a face of a collection. Empty tries DejaVu Sans Mono, Menlo and Consolas at their usual paths. A `-Bold` sibling becomes the bold face. |
 | `font-size` | 0 | Largest line height in pixels. 0 fits the terminal to the frame. |
 | `background` | `0xff101418` | ARGB colour of the padding, the default background and the slate |
-| `stats` | | `captures` (reads), `revisions` (screen changes), `redraws` (renders), `frames` sent, `skipped` frames, connection `generation` and `state`, and the `font` in use |
+| `disconnect-grace-ms` | 1000 | How long the last screen stays shown after a transient loss, from 0 to 10000. 0 shows the slate at once. |
+| `stats` | | `captures` (reads), `revisions` (screen changes), `redraws` (renders), `frames` sent, `skipped` frames, `holds` begun and `hold-expiries` (holds that ended in the slate), connection `generation` and `state`, and the `font` in use |
 
 The grid keeps its aspect ratio, centred with at least 8 pixels of padding.
 Each frame waits for its time on the pipeline clock, then shows the newest
@@ -75,10 +76,13 @@ instead. The element does not need to be started.
 ## Bus messages
 
 The source posts `terminal-connection` (`connecting`, `live`,
-`disconnected`, `ended`) and `terminal-status` (the program records of the
-terminal). On a loss it shows the slate and reconnects with backoff;
-`ended` is final. [Bus messages](docs/connection.md) gives the fields, the
-order of messages and when a mixer should hide an input.
+`disconnected`, `ended`), `terminal-hold` (how a held screen ended) and
+`terminal-status` (the program records of the terminal). After a
+transient loss it can keep showing the last screen for up to
+`disconnect-grace-ms`, until a fresh screen replaces it, and shows the
+slate if the hold expires; `ended` is final.
+[Bus messages](docs/connection.md) gives the fields, the order of messages
+and when a mixer should hide an input.
 
 Titles, status messages, working directories and command lines are never
 read into messages. A terminal can still show secrets on screen: show only

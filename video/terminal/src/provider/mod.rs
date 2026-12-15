@@ -129,7 +129,9 @@ pub struct Descriptor {
 
 /// A connected terminal: one generation.
 pub trait Session: Send {
-    /// Read the terminal now. Returns at least a screen on success.
+    /// Read the terminal now. Returns at least a screen on success. Status
+    /// comes before the screen it goes with: a connection's first poll
+    /// reports the current records first, which a recovered hold relies on.
     fn poll(&mut self, cancel: &Arc<Cancel>) -> Result<Vec<ProviderEvent>, ProviderError>;
 
     /// Wait until `deadline` for pushed events, returning as soon as there
