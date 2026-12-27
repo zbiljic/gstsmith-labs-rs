@@ -41,9 +41,15 @@
       "description": ["Allow selected Cargo Git dependencies to update without release timestamps"],
       "matchManagers": ["cargo"],
       "matchDatasources": ["git-refs"],
-      "matchDepNames": ["cohere-transcribe-rs"],
+      "matchDepNames": ["cohere-transcribe-rs", "tinyasr"],
       "matchUpdateTypes": ["digest"],
       "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": ["Review tinyasr updates: the tests do not run its models, whose pinned commit moves along"],
+      "matchManagers": ["cargo"],
+      "matchDepNames": ["tinyasr"],
+      "automerge": false
     },
     {
       "description": ["Wait for CI before creating usls PRs"],
