@@ -203,7 +203,7 @@ impl ObjectImpl for CohereTranscriber {
                 milliseconds(
                     "agreement",
                     "Agreement",
-                    "Words ending within this many milliseconds of the commit point wait until two consecutive windows transcribe them alike; 0 disables",
+                    "Words ending within this many milliseconds of the commit point wait until two consecutive windows transcribe them alike, and silence waits for a second window; 0 disables",
                     MAX_WINDOW_MS,
                     defaults.agreement,
                 ),

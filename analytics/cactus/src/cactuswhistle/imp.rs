@@ -264,7 +264,7 @@ impl ObjectImpl for CactusWhistle {
                 milliseconds(
                     "agreement",
                     "Agreement",
-                    "Words ending within this many milliseconds of the commit point wait until two consecutive windows transcribe them alike; at chunk-duration or more every word does, which drops phrases a single window invents; 0 disables (mode=windows)",
+                    "Words ending within this many milliseconds of the commit point wait until two consecutive windows transcribe them alike, and silence waits for a second window; at chunk-duration or more every new word does, which drops most phrases a single window invents; 0 disables (mode=windows)",
                     MAX_WINDOW_MS,
                     defaults.agreement,
                 ),
