@@ -192,6 +192,9 @@ pub struct Stitcher {
     trusted: bool,
     limits: Limits,
     committed_until: i64,
+    /// Where a stall counts from: the commit point, had silence not waited
+    /// for agreement.
+    waiting_since: i64,
     /// Recently committed words, to recognize them in later context.
     history: Vec<Word>,
     /// The previous window's uncommitted words, for agreement.
@@ -211,6 +214,7 @@ impl Stitcher {
             trusted: false,
             limits,
             committed_until: 0,
+            waiting_since: 0,
             history: Vec::new(),
             tentative: Vec::new(),
             open: Vec::new(),
@@ -256,7 +260,7 @@ impl Stitcher {
     /// Commits a window's words, given on the stream timeline in time order,
     /// and returns them with the cues that closed, in start order.
     pub fn accept(&mut self, words: Vec<Word>, window: Window) -> Committed {
-        let stalled = window.end_ms - self.committed_until >= self.max_pending_ms;
+        let stalled = window.end_ms - self.waiting_since >= self.max_pending_ms;
         let forced = window.last || stalled;
         let horizon = if forced {
             window.end_ms
@@ -289,10 +293,21 @@ impl Stitcher {
         let held = candidates.split_off(ready);
         let fresh = candidates;
         let committed = fresh.iter().map(|word| word.end_ms).max().unwrap_or(0);
-        let advance = held
-            .first()
-            .map_or(horizon, |word| word.start_ms.min(horizon));
-        self.committed_until = self.committed_until.max(advance).max(committed);
+        // Silence needs a second window as much as words do: a window can miss
+        // a phrase that the next one hears.
+        let settled = if forced || self.trusted {
+            horizon
+        } else {
+            horizon - self.agreement_ms
+        };
+        let floor = self.committed_until.max(committed);
+        let advance = |silence: i64| {
+            held.first()
+                .map_or(silence, |word| word.start_ms.min(silence))
+                .max(floor)
+        };
+        self.waiting_since = advance(horizon);
+        self.committed_until = advance(settled);
         self.tentative = held;
         self.history.extend(fresh.iter().cloned());
         let keep_from = self.committed_until - self.context_ms - 1000;
@@ -537,7 +552,8 @@ mod tests {
             window(10_000, false),
         );
         assert_eq!(texts(&committed.cues), [(1000, "Early.")]);
-        assert_eq!(stitcher.committed_until(), 7000);
+        // The silence before the held word waits for agreement too.
+        assert_eq!(stitcher.committed_until(), 6000);
         // The next transcription changes the tentative word; only the agreed
         // one commits.
         let committed = stitcher.accept(
@@ -555,6 +571,53 @@ mod tests {
             window(15_000, false),
         );
         assert_eq!(texts(&committed.cues), [(7010, "Maybe, yes.")]);
+    }
+
+    #[test]
+    fn keeps_words_an_earlier_window_missed() {
+        let mut stitcher = stitcher().with_agreement_ms(2000);
+        let full = [
+            word("sata", 5000, 6000),
+            word("mesta", 7600, 8000),
+            word("do", 8000, 8400),
+            word("18", 8500, 8900),
+        ];
+        // The first window misses the two words before the one it holds.
+        let missed = vec![word("sata", 5000, 6000), word("18", 8500, 8900)];
+        let mut heard = Vec::new();
+        for (end_ms, words) in [
+            (10_000, missed),
+            (11_000, full.to_vec()),
+            (12_000, full.to_vec()),
+        ] {
+            heard.extend(stitcher.accept(words, window(end_ms, false)).words);
+        }
+        assert_eq!(heard, full);
+    }
+
+    #[test]
+    fn silence_waits_for_a_second_window() {
+        let mut stitcher = stitcher().with_agreement_ms(2000);
+        let _silent = stitcher.accept(Vec::new(), window(10_000, false));
+        // The holdback and the agreement margin before the window's end.
+        assert_eq!(stitcher.committed_until(), 7000);
+        let committed = stitcher.accept(vec![word("Da.", 7200, 7900)], window(11_000, false));
+        assert_eq!(committed.words, [word("Da.", 7200, 7900)]);
+    }
+
+    #[test]
+    fn waiting_silence_does_not_stall_large_buffers() {
+        // The default limits, with audio arriving 2 s at a time.
+        let mut stitcher =
+            Stitcher::new(10_000, 1000, 5000, Limits::default()).with_agreement_ms(2000);
+        for end_ms in [2000, 4000, 6000] {
+            assert!(!stitcher.accept(Vec::new(), window(end_ms, false)).forced);
+        }
+        // The window ending at 6 s missed this word.
+        let committed = stitcher.accept(vec![word("Da.", 5250, 5650)], window(8000, false));
+        assert_eq!(committed.words, []);
+        let committed = stitcher.accept(vec![word("Da.", 5250, 5650)], window(10_000, false));
+        assert_eq!(committed.words, [word("Da.", 5250, 5650)]);
     }
 
     #[test]

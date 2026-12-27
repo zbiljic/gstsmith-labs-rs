@@ -65,7 +65,7 @@ element message with its timing, words and cues.
 | `chunk-duration` | 5000 | ms of new audio per window; 0 transcribes at EOS |
 | `context-duration` | 10000 | ms of committed audio repeated before each window |
 | `holdback` | 2000 | ms before a window's end where words wait for the next window |
-| `agreement` | 5000 | ms before the commit point where words wait for a second, identical transcription |
+| `agreement` | 5000 | ms before the commit point where words wait for a second, identical transcription, and silence for a second window |
 | `max-word-rate` | 10 | words per second above which a cue of two or more words is dropped; 0 keeps every cue |
 | `latency` | 0 (automatic) | ms added to LATENCY queries |
 

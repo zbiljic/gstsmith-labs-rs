@@ -207,17 +207,20 @@ itself (case and `-` or `_` do not matter).
   next window, which hears them with the audio that follows (like
   `whispertranscriber`'s `live-edge-offset`); the commit point therefore
   trails each window by the holdback, and windows run every
-  `chunk-duration − holdback` of input: with the defaults, a 12 s window
-  every second, 10–30% of a laptop CPU core. Words also wait until two
-  consecutive windows transcribe them alike: with the default `agreement`
-  of 2000, the chunk length, every new word does, which drops phrases a
-  single window invents in noise and costs no accuracy on clean speech.
-  Keep `agreement` at or above `chunk-duration` for that; a smaller one
-  checks only the words that end within it of the commit point, and 0
-  none. The input's last window commits its words as heard, and so does a
-  window that has waited two chunks and the holdback past the commit point
-  for two windows to agree. Context words that repeat committed ones are
-  dropped, so each word is committed once.
+  `chunk-duration − holdback` of input: with the defaults, a 12–14 s
+  window every second, 10–30% of a laptop CPU core. Words also wait until
+  two consecutive windows transcribe them alike: with the default `agreement`
+  of 2000, the chunk length, every new word does, which drops most phrases
+  a single window invents in noise and costs no accuracy on clean speech.
+  Silence waits for a second window too, so a phrase that one window misses
+  is kept when the next ones hear it. A word first heard there once the
+  margin has passed commits on one hearing, so an invented one can still get
+  through. Keep `agreement` at or above `chunk-duration`; a smaller one
+  checks only the words that end within it of the commit point, and 0 none.
+  The input's last window commits its words as heard, and so does a window
+  that ends two chunks and the holdback past the first word still waiting for
+  two windows to agree. Context words that repeat committed ones are dropped,
+  so each word is committed once.
 - **`mode=stream`: the engine's streaming transcriber.** Each
   `chunk-duration` step goes to the engine, which commits the words two
   consecutive passes agree on and keeps an unconfirmed tail. Every word the
@@ -293,7 +296,7 @@ These are single runs on one recording, not benchmarks.
 | `chunk-duration` | 2000 | ms of new audio per window or stream step; 0 transcribes at EOS (`windows` only) |
 | `context-duration` | 10000 | ms of committed audio repeated before each window (`windows`) |
 | `holdback` | 1000 | ms before a window's end where words wait for the next window (`windows`) |
-| `agreement` | 2000 | ms before the commit point where words wait for a second, identical transcription (`windows`) |
+| `agreement` | 2000 | ms before the commit point where words wait for a second, identical transcription, and silence for a second window (`windows`) |
 | `max-word-rate` | 10 | words per second above which a cue of two or more words is dropped; 0 keeps every cue |
 | `latency` | 0 (automatic) | ms added to LATENCY queries, as in `whispertranscriber` (`cactusmirage` uses ns) |
 | `engine` | unset (default engine) | engine name, see [Engines](#engines) |

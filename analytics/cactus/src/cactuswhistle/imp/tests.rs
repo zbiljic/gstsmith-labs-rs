@@ -324,6 +324,24 @@ fn windows_commit_each_word_once_on_the_input_timeline() -> Result<()> {
 }
 
 #[test]
+fn windows_with_agreement_run_every_chunk_less_the_holdback() -> Result<()> {
+    let (mut harness, calls, _weights) = whistle(&[])?;
+    push_audio(&mut harness, 0, AUDIO_MS)?;
+    ensure!(harness.push_event(gst::event::Eos::new()));
+    ensure!(cues(&mut harness)? == expected());
+    let windows: Vec<i64> = lock(&calls)
+        .windows
+        .iter()
+        .map(|(first, ms)| first + ms)
+        .collect();
+    ensure!(
+        windows == [2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 9000],
+        "{windows:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn agreement_drops_a_word_only_one_window_hears() -> Result<()> {
     for (agreement, invented) in [(None, false), (Some(0u32), true)] {
         let properties: Vec<_> = agreement

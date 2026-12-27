@@ -58,8 +58,9 @@ recording at EOS instead, which is more accurate. Each window posts a
   seek interrupts. For offline use, fill the directory once and set
   `download=false`; detection is then among the models there.
 - **Live sources.** Put a `queue` before the element: transcription runs on
-  the streaming thread. With the defaults, cues came 1.4–2.1 s after their
-  last word in a 51 s real-time test.
+  the streaming thread. With the defaults, on 10 minutes of Serbian
+  television, cues left after a median of 6 s of audio from their first
+  word, and 11 s at most.
 
 ### Properties
 
@@ -74,7 +75,7 @@ recording at EOS instead, which is more accurate. Each window posts a
 | `chunk-duration` | 2000 | ms of new audio per window; 0 transcribes at EOS |
 | `context-duration` | 10000 | ms of committed audio repeated before each window |
 | `holdback` | 1000 | ms before a window's end where words wait for the next window |
-| `agreement` | 2000 | ms before the commit point where words wait for a second, identical transcription |
+| `agreement` | 2000 | ms before the commit point where words wait for a second, identical transcription, and silence for a second window |
 | `max-word-rate` | 10 | words per second above which a cue of two or more words is dropped; 0 keeps every cue |
 | `latency` | 0 (automatic) | ms added to LATENCY queries |
 

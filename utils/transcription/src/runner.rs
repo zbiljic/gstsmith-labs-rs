@@ -534,7 +534,9 @@ impl Runner {
     /// is buffered, or the rest at EOS. No window runs on the same audio
     /// twice, and after one that left the commit point where it was, such as
     /// when a word runs past the holdback, the next waits for a chunk less the
-    /// holdback of new audio.
+    /// holdback of new audio. With agreement every window does: the commit
+    /// point trails by more than a chunk, so it alone would start a window on
+    /// every buffer.
     fn next_job(&self, last: bool) -> Option<Job> {
         let mut state = lock(&self.state);
         if state.config.mode == Mode::Stream {
@@ -550,7 +552,7 @@ impl Runner {
         } else {
             end_ms - committed >= chunk
                 && end_ms > state.windowed_until
-                && (committed > state.windowed_committed
+                && ((state.config.agreement == 0 && committed > state.windowed_committed)
                     || end_ms - state.windowed_until >= chunk - i64::from(state.config.holdback))
         };
         if !ready {
