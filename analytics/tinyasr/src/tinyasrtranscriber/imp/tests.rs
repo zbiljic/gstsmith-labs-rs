@@ -101,6 +101,40 @@ fn transcribes_windows_into_cues() -> Result<()> {
     Ok(())
 }
 
+/// Records how much of each window it is told is committed, in milliseconds.
+struct Told(Arc<Mutex<Vec<i64>>>);
+
+impl Transcriber for Told {
+    fn committed(&mut self, ms: i64) {
+        lock(&self.0).push(ms);
+    }
+
+    fn transcribe(&mut self, pcm: &[f32]) -> Result<Transcript, String> {
+        Fake.transcribe(pcm)
+    }
+}
+
+#[test]
+fn tells_how_much_of_a_window_is_committed() -> Result<()> {
+    let element = element(&[("context-duration", 3000u32.to_value())])?;
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&told);
+    *lock(&element.imp().fixture) = Some(Arc::new(move || {
+        Box::new(Told(Arc::clone(&record))) as Box<dyn Transcriber>
+    }));
+    let mut harness = gst_check::Harness::with_element(&element, Some("sink"), Some("src"));
+    harness.play();
+    harness.set_src_caps_str("audio/x-raw,format=F32LE,layout=interleaved,rate=16000,channels=1");
+    push_audio(&mut harness, 12_000)?;
+    ensure!(harness.push_event(gst::event::Eos::new()));
+    // Nothing at first, then all of the context once there is enough.
+    let told = lock(&told);
+    ensure!(told.first() == Some(&0), "{told:?}");
+    ensure!(told.last() == Some(&3000), "{told:?}");
+    ensure!(told.is_sorted(), "{told:?}");
+    Ok(())
+}
+
 #[test]
 fn reports_latency() -> Result<()> {
     let element = element(&[])?;

@@ -42,6 +42,11 @@ pub trait Transcriber: Send {
     /// Transcribes one window, with times from its first sample.
     fn transcribe(&mut self, pcm: &[f32]) -> Result<Transcript, String>;
 
+    /// Told before each window how much of it, in milliseconds, is already
+    /// committed: new words there are dropped, so a transcriber need not
+    /// look for them.
+    fn committed(&mut self, _ms: i64) {}
+
     /// Feeds one step to the model's stream; with `last`, also stops it and
     /// adds its tail. Times are from the start of the stream.
     fn stream(&mut self, _pcm: &[f32], _last: bool) -> Result<Vec<Transcript>, String> {

@@ -256,6 +256,8 @@ struct Job {
     samples: Vec<f32>,
     /// Stream-timeline index of the first sample.
     first: usize,
+    /// How much of a window is already committed.
+    committed_ms: i64,
     window: Window,
 }
 
@@ -570,6 +572,7 @@ impl Runner {
             start: state.start?,
             samples,
             first,
+            committed_ms: committed - sample_ms(first),
             window: Window { end_ms, last },
         })
     }
@@ -589,6 +592,7 @@ impl Runner {
             if stream {
                 transcriber.stream(&job.samples, job.window.last)
             } else {
+                transcriber.committed(job.committed_ms);
                 transcriber
                     .transcribe(&job.samples)
                     .map(|reply| vec![reply])
@@ -846,6 +850,7 @@ fn next_step(state: &mut State, last: bool) -> Option<Job> {
         start: state.start?,
         samples,
         first,
+        committed_ms: 0,
         window: Window {
             end_ms: sample_ms(end),
             last,

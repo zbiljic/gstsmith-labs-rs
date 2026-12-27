@@ -51,6 +51,8 @@ pub struct TinyAsr {
     detected: Detected,
     /// Finds the speech a transcription left out.
     vad: Vad,
+    /// How much of the next window is already committed.
+    committed_ms: i64,
     lid: Option<lid::Model>,
     loaded: Option<(&'static Pack, Models)>,
 }
@@ -77,6 +79,7 @@ impl TinyAsr {
             allowed,
             detected: Detected::default(),
             vad,
+            committed_ms: 0,
             lid: None,
             loaded: None,
         };
@@ -202,6 +205,10 @@ impl TinyAsr {
 }
 
 impl Transcriber for TinyAsr {
+    fn committed(&mut self, ms: i64) {
+        self.committed_ms = ms;
+    }
+
     fn transcribe(&mut self, pcm: &[f32]) -> Result<Transcript, String> {
         match self.hear(pcm) {
             // The element is stopping or flushing, which is not a failure.
@@ -219,6 +226,9 @@ impl TinyAsr {
         self.models(choice.pack)?;
         let mut words = self.words(choice, pcm, 0)?;
         for gap in gaps::unheard(&gaps::speech(&self.vad, pcm), &words) {
+            if gap.is_committed(self.committed_ms) {
+                continue;
+            }
             let Some(range) = gap.samples(pcm.len()) else {
                 continue;
             };

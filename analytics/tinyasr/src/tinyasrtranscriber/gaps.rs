@@ -26,6 +26,10 @@ const SLACK_MS: i64 = 100;
 /// A word written this close to the same word heard again can be that word.
 const REPEAT_MS: i64 = 700;
 
+/// A gap this far before the commit point has no word left to commit: more
+/// than the stitcher's tolerances and `SLACK_MS` together.
+const COMMITTED_MS: i64 = 1000;
+
 /// A stretch of speech without words, in milliseconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gap {
@@ -34,6 +38,12 @@ pub struct Gap {
 }
 
 impl Gap {
+    /// Whether words found in the gap would be dropped, as the first
+    /// `committed_ms` are already committed.
+    pub fn is_committed(self, committed_ms: i64) -> bool {
+        self.to + COMMITTED_MS <= committed_ms
+    }
+
     /// The samples to transcribe again, out of `len`; `None` if they are all
     /// of them, which would give the same words again.
     pub fn samples(self, len: usize) -> Option<std::ops::Range<usize>> {
@@ -175,6 +185,17 @@ mod tests {
         };
         assert_eq!(gap.samples(ms_sample(2000)), None);
         assert_eq!(gap.samples(ms_sample(3000)), Some(0..ms_sample(2500)));
+    }
+
+    #[test]
+    fn skips_gaps_well_before_the_commit_point() {
+        let gap = Gap {
+            from: 500,
+            to: 1500,
+        };
+        assert!(!gap.is_committed(0));
+        assert!(!gap.is_committed(2499));
+        assert!(gap.is_committed(2500));
     }
 
     #[test]
