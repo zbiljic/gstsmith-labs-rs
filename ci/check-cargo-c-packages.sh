@@ -35,6 +35,7 @@ packages=(
   "gst-plugin-dynamiccompositor|gstdynamiccompositor|dynamiccompositor|dynamiccompositor"
   "gst-plugin-nalsense|gstnalsense|nalsense|nalsenseactivity nalsensereplay"
   "gst-plugin-relationmeta|gstrelationmeta|relationmeta|relationmetaevents relationmetaoverlay relationmetatap"
+  "gst-plugin-tinyasr|gsttinyasr|tinyasr|tinyasrtranscriber"
   "gst-plugin-usls|gstusls|usls|uslsobjectdetect uslssegment"
   "gst-plugin-jsontap|gstjsontap|jsontap|jsontap"
   "gst-plugin-ptssampler|gstptssampler|ptssampler|ptssampler"
