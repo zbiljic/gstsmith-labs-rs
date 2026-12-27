@@ -3,10 +3,8 @@
 //! shorter audio; so the stretches where the voice detector hears speech and
 //! no word was written are transcribed once more, each on its own.
 
-use std::collections::HashSet;
-
 use tinyasr::{Vad, VadState};
-use transcription::stitch::{Word, same_text};
+use transcription::stitch::{Word, align};
 use transcription::{ms_sample, sample_ms};
 
 /// Samples the voice detector takes at a time.
@@ -95,34 +93,18 @@ pub fn unheard(speech: &[bool], words: &[Word]) -> Vec<Gap> {
 
 /// Adds to `words` those of `again`, on the same timeline, that are in `gap`.
 pub fn fill(words: &mut Vec<Word>, again: Vec<Word>, gap: Gap) {
-    // Each word written before is at most one of those heard again, so that
-    // a word said twice is kept: the closest are paired first.
-    let mut pairs = Vec::new();
-    for (known, before) in words.iter().enumerate() {
-        for (heard, word) in again.iter().enumerate() {
-            let apart = (before.start_ms - word.start_ms).abs();
-            if apart < REPEAT_MS && same_text(&before.text, &word.text) {
-                pairs.push((apart, known, heard));
-            }
-        }
-    }
-    pairs.sort_unstable();
-    let (mut paired, mut repeats) = (HashSet::new(), HashSet::new());
-    for (_, known, heard) in pairs {
-        if !paired.contains(&known) && !repeats.contains(&heard) {
-            paired.insert(known);
-            repeats.insert(heard);
-        }
-    }
-    let found: Vec<Word> = again
-        .into_iter()
-        .enumerate()
-        .filter(|(heard, word)| {
-            let middle = i64::midpoint(word.start_ms, word.end_ms);
-            (gap.from - SLACK_MS..=gap.to + SLACK_MS).contains(&middle) && !repeats.contains(heard)
-        })
-        .map(|(_, word)| word)
+    // A whole recording has many words that cannot be in this audio.
+    let near = gap.from - PAD_MS - REPEAT_MS..=gap.to + PAD_MS + REPEAT_MS;
+    let known: Vec<_> = words
+        .iter()
+        .filter(|word| near.contains(&word.start_ms))
         .collect();
+    let repeats = align(&known, &again, REPEAT_MS);
+    let found = again.into_iter().zip(repeats).filter_map(|(word, repeat)| {
+        let middle = i64::midpoint(word.start_ms, word.end_ms);
+        let inside = (gap.from - SLACK_MS..=gap.to + SLACK_MS).contains(&middle);
+        (inside && repeat.is_none()).then_some(word)
+    });
     words.extend(found);
     words.sort_by_key(|word| (word.start_ms, word.end_ms));
 }

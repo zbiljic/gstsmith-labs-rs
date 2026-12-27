@@ -151,8 +151,7 @@ fn spaced(before: &str, word: &Word) -> bool {
 }
 
 /// Compares two transcriptions of a word, ignoring case and punctuation.
-#[must_use]
-pub fn same_text(a: &str, b: &str) -> bool {
+fn same_text(a: &str, b: &str) -> bool {
     let letters = |text: &str| {
         text.chars()
             .filter(|c| c.is_alphanumeric())
@@ -160,6 +159,53 @@ pub fn same_text(a: &str, b: &str) -> bool {
             .collect::<String>()
     };
     letters(a) == letters(b)
+}
+
+/// For each of `heard`, the index of the word of `known` it is, heard again:
+/// the same text, starting at most `within_ms` apart. Both are in the order
+/// spoken, and so are the pairs: as many as possible, then the closest in
+/// time. A word said twice thus stays, even if both move.
+#[must_use]
+pub fn align(known: &[&Word], heard: &[Word], within_ms: i64) -> Vec<Option<usize>> {
+    let apart = |old: &Word, new: &Word| {
+        let apart = (old.start_ms - new.start_ms).abs();
+        (apart <= within_ms && same_text(&old.text, &new.text)).then_some(apart)
+    };
+    // The best pairing of the first words of both: how many pairs, and how
+    // far apart they are in all, negated.
+    let mut best = vec![vec![(0_usize, 0_i64); heard.len() + 1]];
+    let at = |best: &[Vec<(usize, i64)>], old: usize, new: usize| {
+        best.get(old)
+            .and_then(|row| row.get(new))
+            .copied()
+            .unwrap_or_default()
+    };
+    for (old, before) in known.iter().enumerate() {
+        let mut row = vec![(0, 0)];
+        for (new, again) in heard.iter().enumerate() {
+            let left = row.last().copied().unwrap_or_default();
+            let skipped = at(&best, old, new + 1).max(left);
+            row.push(apart(before, again).map_or(skipped, |apart| {
+                let (pairs, close) = at(&best, old, new);
+                skipped.max((pairs + 1, close - apart))
+            }));
+        }
+        best.push(row);
+    }
+    let mut pairs = vec![None; heard.len()];
+    let mut old = known.len();
+    for (new, pair) in pairs.iter_mut().enumerate().rev() {
+        let here = at(&best, old, new + 1);
+        if here == at(&best, old, new) {
+            continue;
+        }
+        while old > 0 && here == at(&best, old - 1, new + 1) {
+            old -= 1;
+        }
+        old = old.saturating_sub(1);
+        *pair = Some(old);
+    }
+    pairs
 }
 
 /// The words a window committed and the cues that closed.
@@ -268,31 +314,37 @@ impl Stitcher {
         } else {
             window.end_ms - self.holdback_ms
         };
-        let mut candidates: Vec<Word> = words
+        // Each word is one committed before, one held before, or new.
+        let known: Vec<_> = self.history.iter().chain(&self.tentative).collect();
+        let pairs = if self.trusted {
+            vec![None; words.len()]
+        } else {
+            align(&known, &words, DUPLICATE_MS)
+        };
+        let mut candidates: Vec<(Word, bool)> = words
             .into_iter()
-            .filter(|word| {
-                // A held word's next transcription may start a little before
-                // the committed point, which that word itself set.
-                self.trusted
-                    || ((word.start_ms >= self.committed_until - TOLERANCE_MS || self.agrees(word))
-                        && !self.is_duplicate(word))
+            .zip(pairs)
+            .filter(|(_, pair)| pair.is_none_or(|known| known >= self.history.len()))
+            .map(|(word, held)| (word, held.is_some()))
+            // A held word's next transcription may start a little before the
+            // committed point, which that word itself set.
+            .filter(|(word, agrees)| {
+                self.trusted || *agrees || word.start_ms >= self.committed_until - TOLERANCE_MS
             })
             .collect();
-        candidates.sort_by_key(|word| (word.start_ms, word.end_ms));
+        candidates.sort_by_key(|(word, _)| word.start_ms);
         // Commit a time-ordered prefix; the first word that is not ready
         // holds everything after it.
         let ready = candidates
             .iter()
-            .position(|word| {
+            .position(|(word, agrees)| {
                 !self.trusted
                     && (word.end_ms > horizon
-                        || !(forced
-                            || word.end_ms <= horizon - self.agreement_ms
-                            || self.agrees(word)))
+                        || !(forced || word.end_ms <= horizon - self.agreement_ms || *agrees))
             })
             .unwrap_or(candidates.len());
-        let held = candidates.split_off(ready);
-        let fresh = candidates;
+        let mut fresh: Vec<_> = candidates.into_iter().map(|(word, _)| word).collect();
+        let held = fresh.split_off(ready);
         let committed = fresh.iter().map(|word| word.end_ms).max().unwrap_or(0);
         // Silence needs a second window as much as words do: a window can miss
         // a phrase that the next one hears.
@@ -325,9 +377,16 @@ impl Stitcher {
     /// that can no longer grow, which is all but possibly the last.
     fn close_cues(&mut self, fresh: &[Word], forced: bool) -> Vec<Cue> {
         let mut pending = std::mem::take(&mut self.open);
-        pending.extend(fresh.iter().cloned());
-        // A fresh word may start a little before an open one ends.
-        pending.sort_by_key(|word| (word.start_ms, word.end_ms));
+        // Words are committed in the order they are spoken, though a window can
+        // time a fresh one a little before the last one committed.
+        for word in fresh {
+            let mut word = word.clone();
+            if let Some(last) = pending.last() {
+                word.start_ms = word.start_ms.max(last.start_ms + 1);
+                word.end_ms = word.end_ms.max(word.start_ms);
+            }
+            pending.push(word);
+        }
         let mut cues = group(&pending, self.limits);
         let Some(last) = cues.last() else {
             return cues;
@@ -347,20 +406,6 @@ impl Stitcher {
             cues.pop();
         }
         cues
-    }
-
-    fn agrees(&self, word: &Word) -> bool {
-        self.tentative.iter().any(|seen| {
-            (seen.start_ms - word.start_ms).abs() <= DUPLICATE_MS
-                && same_text(&seen.text, &word.text)
-        })
-    }
-
-    fn is_duplicate(&self, word: &Word) -> bool {
-        self.history.iter().any(|known| {
-            (known.start_ms - word.start_ms).abs() <= DUPLICATE_MS
-                && same_text(&known.text, &word.text)
-        })
     }
 }
 
@@ -443,6 +488,107 @@ mod tests {
                 .iter()
                 .all(|cue| cue.text.chars().count() <= 84)
         );
+    }
+
+    #[test]
+    fn keeps_the_order_of_words_whose_times_move() {
+        let mut stitcher = stitcher();
+        stitcher.accept(
+            vec![
+                word("国連", 2440, 2640),
+                word("で", 2920, 2960),
+                word("は", 2960, 3080),
+            ],
+            window(4000, false),
+        );
+        // The next window hears both a little earlier.
+        let committed = stitcher.accept(
+            vec![
+                word("で", 2840, 2880),
+                word("は", 2880, 2920),
+                word("地球。", 3160, 3920),
+            ],
+            window(5000, false),
+        );
+        assert_eq!(texts(&committed.cues), [(2440, "国連では地球。")]);
+    }
+
+    /// The text of all cues when windows ending at `ends` each hear the
+    /// `words` that end in them.
+    fn heard_every_second(words: &[Word], ends: &[i64]) -> Vec<String> {
+        let mut stitcher =
+            Stitcher::new(10_000, 1000, 5000, Limits::default()).with_agreement_ms(2000);
+        let mut cues = Vec::new();
+        for (index, &end_ms) in ends.iter().enumerate() {
+            let heard = words.iter().filter(|word| word.end_ms <= end_ms).cloned();
+            let last = index + 1 == ends.len();
+            cues.extend(stitcher.accept(heard.collect(), window(end_ms, last)).cues);
+        }
+        cues.into_iter().map(|cue| cue.text).collect()
+    }
+
+    #[test]
+    fn keeps_a_character_said_twice() {
+        let words = [
+            word("こ", 1840, 2000),
+            word("こ", 2000, 2160),
+            word("だ。", 2160, 2320),
+        ];
+        assert_eq!(
+            heard_every_second(&words, &[2000, 3000, 4000, 5000]),
+            ["ここだ。"]
+        );
+    }
+
+    #[test]
+    fn keeps_a_character_said_twice_when_its_times_move() {
+        let spoken = |at| {
+            vec![
+                word("こ", at, at + 160),
+                word("こ", at + 160, at + 320),
+                word("だ。", at + 320, at + 480),
+            ]
+        };
+        // One is committed before both are heard earlier, or both are before
+        // they are heard later.
+        for (at, moved) in [(1840, 1720), (1680, 1800)] {
+            let mut stitcher =
+                Stitcher::new(10_000, 1000, 5000, Limits::default()).with_agreement_ms(2000);
+            let mut cues = Vec::new();
+            for (at, end_ms) in [(at, 2000), (at, 3000), (moved, 4000)] {
+                let mut heard = spoken(at);
+                heard.retain(|word| word.end_ms <= end_ms);
+                cues.extend(stitcher.accept(heard, window(end_ms, end_ms == 4000)).cues);
+            }
+            let texts: Vec<_> = cues.iter().map(|cue| cue.text.as_str()).collect();
+            assert_eq!(texts, ["ここだ。"], "from {at} to {moved}");
+        }
+    }
+
+    #[test]
+    fn splits_a_long_cue_between_words_whose_times_move() {
+        let mut stitcher =
+            Stitcher::new(10_000, 1000, 5000, Limits::default()).with_agreement_ms(2000);
+        let spoken = "この文章には七秒を超える長さの音声が含まれているのでそこが最後の部";
+        let mut cues = Vec::new();
+        for end_ms in (2000..=10_000).step_by(1000) {
+            let mut heard: Vec<_> = (0..)
+                .zip(spoken.chars())
+                .map(|(i, c)| word(&c.to_string(), 80 + i * 200, 280 + i * 200))
+                .collect();
+            // The last window that hears them hears them earlier.
+            let moved = if end_ms < 9000 { 0 } else { 80 };
+            heard.push(word("で", 6880 - moved, 6920 - moved));
+            heard.push(word("は", 6920 - moved, 7120));
+            heard.retain(|word| word.end_ms <= end_ms && end_ms < 10_000);
+            cues.extend(
+                stitcher
+                    .accept(heard, window(end_ms, end_ms == 10_000))
+                    .cues,
+            );
+        }
+        let texts: Vec<_> = cues.iter().map(|cue| cue.text.as_str()).collect();
+        assert_eq!(texts.concat(), format!("{spoken}では"));
     }
 
     #[test]
