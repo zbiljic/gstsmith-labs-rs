@@ -14,6 +14,7 @@ mod gaps;
 mod imp;
 mod model;
 mod packs;
+mod units;
 
 glib::wrapper! {
     pub struct TinyAsrTranscriber(ObjectSubclass<imp::TinyAsrTranscriber>)

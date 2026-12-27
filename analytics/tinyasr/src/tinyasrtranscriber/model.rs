@@ -2,17 +2,19 @@
 //! asked for or heard is in another pack.
 
 use std::fs;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use tinyasr::{DEFAULT_BEAM, Models, Transcription, Vad, lid};
+use tinyasr::{DEFAULT_BEAM, Files, Models, Transcription, Vad, lid};
 use transcription::stitch::Word;
 use transcription::{Transcriber, Transcript, sample_ms};
 
 use super::gaps;
 use super::imp::{CAT, lock};
 use super::packs::{self, Choice, LID, Pack, Store, VAD};
+use super::units;
 
 /// The language asked for, which can change while playing; `None` detects.
 pub type Request = Arc<Mutex<Option<Choice>>>;
@@ -121,8 +123,12 @@ impl TinyAsr {
         } else {
             let (recognizer, vad) = (self.file(&pack.file)?, self.file(&VAD)?);
             let began = Instant::now();
-            let mut models = Models::load_file(&recognizer, &vad)
-                .map_err(|err| format!("{}: {err}", recognizer.display()))?;
+            let mut models = if units::missing(pack.languages) {
+                load_unspaced(&recognizer, &vad, pack.languages.len())
+            } else {
+                Models::load_file(&recognizer, &vad).map_err(str::to_owned)
+            }
+            .map_err(|err| format!("{}: {err}", recognizer.display()))?;
             models.set_threads(self.threads);
             gst::info!(CAT, "loaded {} in {:?}", pack.file.name, began.elapsed());
             Some((pack, models))
@@ -202,6 +208,17 @@ impl TinyAsr {
         }
         Err("no language is left to detect: their models are missing".to_owned())
     }
+}
+
+/// Loads a pack after adding the settings it lacks.
+fn load_unspaced(recognizer: &Path, vad: &Path, languages: usize) -> Result<Models, String> {
+    let mut asr = fs::read(recognizer).map_err(|err| err.to_string())?;
+    let vad = fs::read(vad).map_err(|err| err.to_string())?;
+    units::add(&mut asr, languages).ok_or("not laid out as expected")?;
+    Ok(Models::load(Files {
+        asr: &asr,
+        vad: &vad,
+    })?)
 }
 
 impl Transcriber for TinyAsr {
