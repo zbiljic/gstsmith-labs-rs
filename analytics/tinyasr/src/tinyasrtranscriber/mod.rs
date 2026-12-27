@@ -10,6 +10,7 @@
 use gst::glib;
 use gst::prelude::*;
 
+mod gaps;
 mod imp;
 mod model;
 mod packs;

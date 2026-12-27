@@ -33,6 +33,12 @@ silence with GAP events. With `chunk-duration=0` it transcribes the whole
 recording at EOS instead, which is more accurate. Each window posts a
 `tinyasrtranscriber` element message with its timing, words and cues.
 
+The model can write nothing for a phrase it hears well in shorter audio, most
+often after a pause. So where the voice detector hears at least 0.4 s of
+speech and the window has no word, that stretch is transcribed once more with
+1 s of audio on either side. Hesitations such as "um" are still mostly left
+out.
+
 - **Choosing a language.** `language` takes a code or tag, such as `en`,
   `de-AT` or `zh-Hant`. A script picks how the text is written: `sr` is
   Serbian in Cyrillic, `sr-Latn` in Latin. It can change while playing, from

@@ -151,7 +151,8 @@ fn spaced(before: &str, word: &Word) -> bool {
 }
 
 /// Compares two transcriptions of a word, ignoring case and punctuation.
-fn same_text(a: &str, b: &str) -> bool {
+#[must_use]
+pub fn same_text(a: &str, b: &str) -> bool {
     let letters = |text: &str| {
         text.chars()
             .filter(|c| c.is_alphanumeric())

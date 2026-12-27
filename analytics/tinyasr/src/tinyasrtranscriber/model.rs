@@ -6,9 +6,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use tinyasr::{DEFAULT_BEAM, Models, Transcription, lid};
-use transcription::{Transcriber, Transcript};
+use tinyasr::{DEFAULT_BEAM, Models, Transcription, Vad, lid};
+use transcription::stitch::Word;
+use transcription::{Transcriber, Transcript, sample_ms};
 
+use super::gaps;
 use super::imp::{CAT, lock};
 use super::packs::{self, Choice, LID, Pack, Store, VAD};
 
@@ -47,6 +49,8 @@ pub struct TinyAsr {
     /// What detection chooses among.
     allowed: Vec<Choice>,
     detected: Detected,
+    /// Finds the speech a transcription left out.
+    vad: Vad,
     lid: Option<lid::Model>,
     loaded: Option<(&'static Pack, Models)>,
 }
@@ -63,12 +67,16 @@ impl TinyAsr {
     ) -> Result<Self, String> {
         let asked = *lock(&request);
         let known: Vec<_> = asked.map_or_else(|| allowed.clone(), |choice| vec![choice]);
+        let vad = store.path(&VAD, |message| gst::info!(CAT, "{message}"))?;
+        let bytes = fs::read(&vad).map_err(|err| format!("{}: {err}", vad.display()))?;
+        let vad = Vad::from_onnx(&bytes).map_err(|err| format!("{}: {err}", vad.display()))?;
         let mut this = Self {
             store,
             threads,
             request,
             allowed,
             detected: Detected::default(),
+            vad,
             lid: None,
             loaded: None,
         };
@@ -77,7 +85,6 @@ impl TinyAsr {
                 .filter(|choice| this.store.download || this.store.has(&choice.pack.file))
                 .collect();
         }
-        this.file(&VAD)?;
         for choice in &known {
             this.file(&choice.pack.file)?;
         }
@@ -209,22 +216,15 @@ impl TinyAsr {
         let Some(choice) = self.choose(pcm)? else {
             return Ok(Transcript::default());
         };
-        let control = Arc::clone(&self.store.control);
-        let models = self.models(choice.pack)?;
-        let mut transcription = Transcription::new(models, choice.language, DEFAULT_BEAM)?;
-        transcription.push(pcm);
-        transcription.finish();
-        let mut words = Vec::new();
-        for piece in transcription {
-            // A whole recording takes many pieces.
-            if control.cancelled() {
-                return Err("cancelled".to_owned());
-            }
-            words.extend(piece.into_iter().filter_map(|word| {
-                let joined = word.join;
-                transcription::word(&word.text, word.start.into(), word.end.into())
-                    .map(|word| transcription::stitch::Word { joined, ..word })
-            }));
+        self.models(choice.pack)?;
+        let mut words = self.words(choice, pcm, 0)?;
+        for gap in gaps::unheard(&gaps::speech(&self.vad, pcm), &words) {
+            let Some(range) = gap.samples(pcm.len()) else {
+                continue;
+            };
+            let start_ms = sample_ms(range.start);
+            let audio = pcm.get(range).unwrap_or_default();
+            gaps::fill(&mut words, self.words(choice, audio, start_ms)?, gap);
         }
         Ok(Transcript {
             language: if words.is_empty() {
@@ -235,6 +235,36 @@ impl TinyAsr {
             words,
             ..Transcript::default()
         })
+    }
+
+    /// The words the loaded recognizer hears in `pcm`, which starts at
+    /// `start_ms`.
+    fn words(&self, choice: Choice, pcm: &[f32], start_ms: i64) -> Result<Vec<Word>, String> {
+        // A stretch without words has no piece to check at.
+        if self.store.control.cancelled() {
+            return Err("cancelled".to_owned());
+        }
+        let (_, models) = self.loaded.as_ref().ok_or("no model is loaded")?;
+        let mut transcription = Transcription::new(models, choice.language, DEFAULT_BEAM)?;
+        transcription.push(pcm);
+        transcription.finish();
+        let mut words = Vec::new();
+        for piece in transcription {
+            // A whole recording takes many pieces.
+            if self.store.control.cancelled() {
+                return Err("cancelled".to_owned());
+            }
+            words.extend(piece.into_iter().filter_map(|heard| {
+                let word = transcription::word(&heard.text, heard.start.into(), heard.end.into())?;
+                Some(Word {
+                    start_ms: word.start_ms + start_ms,
+                    end_ms: word.end_ms + start_ms,
+                    joined: heard.join,
+                    ..word
+                })
+            }));
+        }
+        Ok(words)
     }
 }
 
