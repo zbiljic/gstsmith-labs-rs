@@ -38,6 +38,14 @@
       "groupName": "gtk-rs"
     },
     {
+      "description": ["Allow selected Cargo Git dependencies to update without release timestamps"],
+      "matchManagers": ["cargo"],
+      "matchDatasources": ["git-refs"],
+      "matchDepNames": ["cohere-transcribe-rs"],
+      "matchUpdateTypes": ["digest"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
       "description": ["Wait for CI before creating usls PRs"],
       "matchManagers": ["cargo"],
       "matchDepNames": ["usls"],
