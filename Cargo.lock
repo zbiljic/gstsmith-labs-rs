@@ -804,8 +804,8 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "cohere-transcribe-rs"
-version = "2.0.0"
-source = "git+https://github.com/second-state/cohere_transcribe_rs?rev=0322486dc2925b7658897d3225139685ecfed9cc#0322486dc2925b7658897d3225139685ecfed9cc"
+version = "2.0.1"
+source = "git+https://github.com/second-state/cohere_transcribe_rs?rev=69431292ff7288d2cc25216c866922e39eff8a70#69431292ff7288d2cc25216c866922e39eff8a70"
 dependencies = [
  "anyhow",
  "axum",
