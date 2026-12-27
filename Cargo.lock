@@ -2611,9 +2611,9 @@ dependencies = [
 
 [[package]]
 name = "kornia-image"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7baeb89055e61de6ca0580e9dd04893052ff4da619836f993dd7ec998b4a128b"
+checksum = "88108b7b2340daa22b52d44c7b81d38f440dc765ffd0a73c4866252674ee5358"
 dependencies = [
  "kornia-tensor",
  "num-traits",
@@ -2638,9 +2638,9 @@ dependencies = [
 
 [[package]]
 name = "kornia-tensor"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e7dc445092435019b0fe1599c95ab4c23aa17f1a8a092403c08765cf059d06a"
+checksum = "99b6b5293153d20b4fb786ef656614db0976fd94960c7d8e1012c3ab406206a2"
 dependencies = [
  "num-traits",
  "rayon",
