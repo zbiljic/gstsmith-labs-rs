@@ -58,6 +58,12 @@ are being established before promotion to
       text and captions in the style of the Cactus web demo.
     - `relationmetatap`: Record each buffer's relation meta as JSON lines.
 
+  - [`tinyasr`](analytics/tinyasr/): Speech to text with TinyASR models, in
+    75 languages, on the CPU. GPL-3.0-or-later.
+    - `tinyasrtranscriber`: Transcribe speech into timed text cues in rolling
+      windows, in a chosen or detected language, downloading its model when
+      it is first needed.
+
   - [`usls`](analytics/usls/): Inference elements powered by
     [usls](https://github.com/jamjamjon/usls).
     - [`uslsobjectdetect`](analytics/usls/OBJECT_DETECTION.md): Supports compatible RF-DETR,
@@ -173,3 +179,5 @@ mise run pre-commit
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+The [`tinyasr`](analytics/tinyasr/) plugin is the exception: it is licensed
+under [GPL-3.0-or-later](analytics/tinyasr/LICENSE).

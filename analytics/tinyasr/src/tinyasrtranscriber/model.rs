@@ -1,0 +1,268 @@
+//! The transcriber: one recognizer at a time, changed when the language
+//! asked for or heard is in another pack.
+
+use std::fs;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use tinyasr::{DEFAULT_BEAM, Models, Transcription, lid};
+use transcription::{Transcriber, Transcript};
+
+use super::imp::{CAT, lock};
+use super::packs::{self, Choice, LID, Pack, Store, VAD};
+
+/// The language asked for, which can change while playing; `None` detects.
+pub type Request = Arc<Mutex<Option<Choice>>>;
+
+/// How sure detection has to be to leave the current language.
+const SWITCH_PROBABILITY: f32 = 0.5;
+
+/// Which language detection settled on. The first is taken as heard; to
+/// change it, two windows in a row have to agree, so that one odd window
+/// does not change the language, or a Serbian speaker's script.
+#[derive(Clone, Copy, Default)]
+struct Detected {
+    current: Option<Choice>,
+    next: Option<Choice>,
+}
+
+impl Detected {
+    fn hear(&mut self, choice: Choice, probability: f32) {
+        if self.current.is_none() || (self.next == Some(choice) && self.current != self.next) {
+            self.current = Some(choice);
+            self.next = None;
+        } else if self.current == Some(choice) || probability < SWITCH_PROBABILITY {
+            self.next = None;
+        } else {
+            self.next = Some(choice);
+        }
+    }
+}
+
+pub struct TinyAsr {
+    store: Store,
+    threads: usize,
+    request: Request,
+    /// What detection chooses among.
+    allowed: Vec<Choice>,
+    detected: Detected,
+    lid: Option<lid::Model>,
+    loaded: Option<(&'static Pack, Models)>,
+}
+
+impl TinyAsr {
+    /// Gets the files the settings are known to need, and loads the ones
+    /// needed first. Without a language, an empty `allowed` detects any, and
+    /// a pack is downloaded when its language is first heard.
+    pub fn new(
+        store: Store,
+        threads: usize,
+        request: Request,
+        allowed: Vec<Choice>,
+    ) -> Result<Self, String> {
+        let asked = *lock(&request);
+        let known: Vec<_> = asked.map_or_else(|| allowed.clone(), |choice| vec![choice]);
+        let mut this = Self {
+            store,
+            threads,
+            request,
+            allowed,
+            detected: Detected::default(),
+            lid: None,
+            loaded: None,
+        };
+        if this.allowed.is_empty() {
+            this.allowed = packs::all()
+                .filter(|choice| this.store.download || this.store.has(&choice.pack.file))
+                .collect();
+        }
+        this.file(&VAD)?;
+        for choice in &known {
+            this.file(&choice.pack.file)?;
+        }
+        match asked {
+            Some(choice) => {
+                this.models(choice.pack)?;
+            }
+            None if this.allowed.is_empty() => {
+                return Err(format!(
+                    "no language to detect: {} has no models and download is off",
+                    this.store.dir.display()
+                ));
+            }
+            None => {
+                this.lid()?;
+            }
+        }
+        Ok(this)
+    }
+
+    fn file(&self, file: &'static packs::File) -> Result<std::path::PathBuf, String> {
+        self.store
+            .path(file, |message| gst::info!(CAT, "{message}"))
+    }
+
+    /// The recognizer of `pack`, in place of the one loaded.
+    fn models(&mut self, pack: &'static Pack) -> Result<&Models, String> {
+        // The one loaded stays until the other is there.
+        let other = if self.loaded.as_ref().is_some_and(|(of, _)| *of == pack) {
+            None
+        } else {
+            let (recognizer, vad) = (self.file(&pack.file)?, self.file(&VAD)?);
+            let began = Instant::now();
+            let mut models = Models::load_file(&recognizer, &vad)
+                .map_err(|err| format!("{}: {err}", recognizer.display()))?;
+            models.set_threads(self.threads);
+            gst::info!(CAT, "loaded {} in {:?}", pack.file.name, began.elapsed());
+            Some((pack, models))
+        };
+        self.loaded = other.or_else(|| self.loaded.take());
+        self.loaded
+            .as_ref()
+            .map(|(_, models)| models)
+            .ok_or_else(|| "no model is loaded".to_owned())
+    }
+
+    fn lid(&mut self) -> Result<&lid::Model, String> {
+        let model = if let Some(model) = self.lid.take() {
+            model
+        } else {
+            let (path, vad) = (self.file(&LID)?, self.file(&VAD)?);
+            let mut model =
+                lid::Model::from_file(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+            let bytes = fs::read(&vad).map_err(|err| format!("{}: {err}", vad.display()))?;
+            model.set_vad(&bytes)?;
+            model.set_threads(self.threads);
+            model
+        };
+        Ok(self.lid.insert(model))
+    }
+
+    /// The language to transcribe a window in, with its pack loaded; `None`
+    /// until speech is heard.
+    fn choose(&mut self, pcm: &[f32]) -> Result<Option<Choice>, String> {
+        let asked = *lock(&self.request);
+        if asked.is_some() {
+            // Detection starts over if it is asked for again.
+            self.detected = Detected::default();
+        }
+        if let Some(choice) = asked {
+            self.models(choice.pack)?;
+            return Ok(asked);
+        }
+        if self.store.control.restarted.swap(false, Ordering::SeqCst) {
+            self.detected = Detected::default();
+        }
+        while !self.allowed.is_empty() {
+            let before = self.detected;
+            let candidates: Vec<_> = self.allowed.iter().map(|choice| choice.language).collect();
+            if let Some((code, probability)) = self.lid()?.detect(pcm, &candidates) {
+                gst::debug!(CAT, "heard {code} ({probability:.2})");
+                // The answer can be a language no pack has.
+                if let Ok(choice) = packs::resolve(&code) {
+                    self.detected.hear(choice, probability);
+                }
+            }
+            let Some(choice) = self.detected.current else {
+                return Ok(None);
+            };
+            match self.models(choice.pack).map(drop) {
+                Ok(()) => return Ok(Some(choice)),
+                Err(err) if self.store.control.cancelled() => return Err(err),
+                // Nobody asked for this language, and it can be misheard: go
+                // on with the packs on disk, as each further try could wait
+                // for a network that is down.
+                Err(err) => {
+                    gst::warning!(
+                        CAT,
+                        "no {}, detecting only languages on disk: {err}",
+                        choice.language
+                    );
+                    let store = &self.store;
+                    self.allowed.retain(|allowed| {
+                        allowed.pack != choice.pack && store.has(&allowed.pack.file)
+                    });
+                    self.detected = Detected {
+                        current: before.current.filter(|kept| kept.pack != choice.pack),
+                        next: None,
+                    };
+                }
+            }
+        }
+        Err("no language is left to detect: their models are missing".to_owned())
+    }
+}
+
+impl Transcriber for TinyAsr {
+    fn transcribe(&mut self, pcm: &[f32]) -> Result<Transcript, String> {
+        match self.hear(pcm) {
+            // The element is stopping or flushing, which is not a failure.
+            Err(_) if self.store.control.cancelled() => Ok(Transcript::default()),
+            result => result,
+        }
+    }
+}
+
+impl TinyAsr {
+    fn hear(&mut self, pcm: &[f32]) -> Result<Transcript, String> {
+        let Some(choice) = self.choose(pcm)? else {
+            return Ok(Transcript::default());
+        };
+        let control = Arc::clone(&self.store.control);
+        let models = self.models(choice.pack)?;
+        let mut transcription = Transcription::new(models, choice.language, DEFAULT_BEAM)?;
+        transcription.push(pcm);
+        transcription.finish();
+        let mut words = Vec::new();
+        for piece in transcription {
+            // A whole recording takes many pieces.
+            if control.cancelled() {
+                return Err("cancelled".to_owned());
+            }
+            words.extend(piece.into_iter().filter_map(|word| {
+                let joined = word.join;
+                transcription::word(&word.text, word.start.into(), word.end.into())
+                    .map(|word| transcription::stitch::Word { joined, ..word })
+            }));
+        }
+        Ok(Transcript {
+            language: if words.is_empty() {
+                String::new()
+            } else {
+                choice.primary().to_owned()
+            },
+            words,
+            ..Transcript::default()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Error, Result, ensure};
+
+    use super::*;
+
+    #[test]
+    fn detection_changes_after_two_agreeing_windows() -> Result<()> {
+        let (serbian, english) = (
+            packs::resolve("sr").map_err(Error::msg)?,
+            packs::resolve("en").map_err(Error::msg)?,
+        );
+        let mut detected = Detected::default();
+        detected.hear(serbian, 0.3);
+        ensure!(detected.current == Some(serbian));
+        // One window, or an unsure one, changes nothing.
+        detected.hear(english, 0.9);
+        detected.hear(serbian, 0.9);
+        detected.hear(english, 0.9);
+        ensure!(detected.current == Some(serbian));
+        detected.hear(english, 0.9);
+        ensure!(detected.current == Some(english));
+        detected.hear(serbian, 0.4);
+        detected.hear(serbian, 0.4);
+        ensure!(detected.current == Some(english));
+        Ok(())
+    }
+}

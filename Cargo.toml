@@ -5,6 +5,7 @@ members = [
     "analytics/diarization",
     "analytics/nalsense",
     "analytics/relationmeta",
+    "analytics/tinyasr",
     "analytics/usls",
     "generic/jsontap",
     "generic/ptssampler",

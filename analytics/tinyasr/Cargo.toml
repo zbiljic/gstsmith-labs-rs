@@ -1,0 +1,56 @@
+[package]
+name = "gst-plugin-tinyasr"
+version = { workspace = true }
+description = "GStreamer speech to text with TinyASR models."
+authors = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+# Not the workspace's license: tinyasr and its models are GPL-3.0-or-later,
+# so the plugin linking them is too. deny.toml has the exceptions.
+license = "GPL-3.0-or-later"
+readme = "README.md"
+repository = { workspace = true }
+
+[package.metadata.capi]
+min_version = "0.9.21"
+
+[package.metadata.capi.header]
+enabled = false
+
+[package.metadata.capi.library]
+install_subdir = "gstreamer-1.0"
+versioning = false
+import_library = false
+
+[package.metadata.capi.pkg_config]
+requires_private = "gstreamer-1.0 >= 1.24, gobject-2.0, glib-2.0, gmodule-2.0"
+
+[dependencies]
+flate2 = "1.1.10"
+gst = { workspace = true }
+sha2 = { workspace = true }
+# Newer than the release on crates.io. The models are downloaded from the
+# same commit: update REVISION and the checksums in packs.rs with it.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "39021c5372df3d311c9968583c60331e03ab097b" }
+transcription = { path = "../../utils/transcription" }
+ureq = { workspace = true }
+
+[features]
+static = []
+capi = []
+doc = []
+
+[lib]
+name = "gsttinyasr"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dev-dependencies]
+anyhow = { workspace = true }
+gst-check = { workspace = true }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+gst-plugin-version-helper = { workspace = true }

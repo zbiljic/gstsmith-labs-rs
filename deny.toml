@@ -60,3 +60,13 @@ allow = ["BSD-2-Clause"]
 [[licenses.exceptions]]
 name = "atomic-wait"
 allow = ["BSD-2-Clause"]
+
+# TinyASR, code and models, is GPL-3.0-or-later, and so is the plugin that
+# links it. Only these two: remove both entries with analytics/tinyasr.
+[[licenses.exceptions]]
+name = "gst-plugin-tinyasr"
+allow = ["GPL-3.0-or-later"]
+
+[[licenses.exceptions]]
+name = "tinyasr"
+allow = ["GPL-3.0-or-later"]

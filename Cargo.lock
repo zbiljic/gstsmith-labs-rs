@@ -2002,6 +2002,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gst-plugin-tinyasr"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "gst-plugin-version-helper",
+ "gstreamer",
+ "gstreamer-check",
+ "sha2 0.11.3",
+ "tinyasr",
+ "transcription",
+ "ureq",
+]
+
+[[package]]
 name = "gst-plugin-usls"
 version = "0.1.0"
 dependencies = [
@@ -4761,6 +4776,11 @@ name = "time-core"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=39021c5372df3d311c9968583c60331e03ab097b#39021c5372df3d311c9968583c60331e03ab097b"
 
 [[package]]
 name = "tinytemplate"
