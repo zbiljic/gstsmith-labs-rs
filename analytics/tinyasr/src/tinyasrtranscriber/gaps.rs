@@ -100,11 +100,43 @@ pub fn fill(words: &mut Vec<Word>, again: Vec<Word>, gap: Gap) {
         .filter(|word| near.contains(&word.start_ms))
         .collect();
     let repeats = align(&known, &again, REPEAT_MS);
-    let found = again.into_iter().zip(repeats).filter_map(|(word, repeat)| {
-        let middle = i64::midpoint(word.start_ms, word.end_ms);
-        let inside = (gap.from - SLACK_MS..=gap.to + SLACK_MS).contains(&middle);
-        (inside && repeat.is_none()).then_some(word)
-    });
+    let middle = |word: &Word| i64::midpoint(word.start_ms, word.end_ms);
+    let on = |a: &Word, b: &Word| (a.start_ms..a.end_ms).contains(&middle(b));
+    // Each new word, whether it is in the gap, and whether it can come along
+    // with one that is: nothing is written where it is, and it is not in the
+    // speech after the gap, which can be the next one.
+    let pieces: Vec<_> = again
+        .into_iter()
+        .zip(repeats)
+        .map(|(word, repeat)| {
+            let at = middle(&word);
+            let new = repeat.is_none();
+            let inside = (gap.from - SLACK_MS..=gap.to + SLACK_MS).contains(&at);
+            let free = at <= gap.to + PAUSE_MS
+                && !known
+                    .iter()
+                    .any(|known| on(known, &word) || on(&word, known));
+            (word, new && inside, new && free)
+        })
+        .collect();
+    // A phrase written without spaces comes in many short pieces, and their
+    // times can be off by more than the slack: if one is in the gap, the
+    // others come along, up to what is already written.
+    let together = |(before, _, free): &(Word, _, bool), (after, _, next): &(Word, _, bool)| {
+        let between = middle(before)..middle(after);
+        after.joined
+            && *free
+            && *next
+            && !known.iter().any(|known| between.contains(&middle(known)))
+    };
+    let mut found = Vec::new();
+    for phrase in pieces.chunk_by(together) {
+        let whole = phrase.iter().any(|(_, inside, free)| *inside && *free);
+        let taken = phrase
+            .iter()
+            .filter(|(_, inside, free)| *inside || (whole && *free));
+        found.extend(taken.map(|(word, ..)| word.clone()));
+    }
     words.extend(found);
     words.sort_by_key(|word| (word.start_ms, word.end_ms));
 }
@@ -241,5 +273,86 @@ mod tests {
         );
         let texts: Vec<_> = words.iter().map(|word| word.text.as_str()).collect();
         assert_eq!(texts, ["No,", "no,", "stop."]);
+    }
+
+    #[test]
+    fn takes_the_whole_of_an_unspaced_phrase() {
+        let joined = |text, start_ms, end_ms| Word {
+            joined: true,
+            ..word(text, start_ms, end_ms)
+        };
+        let mut words = vec![word("ที่", 3000, 3200)];
+        let again = vec![
+            word("ๆ", 1200, 1240),
+            // Timed before the gap, as is the word before it.
+            word("ก่", 1584, 1664),
+            joined("อ", 1664, 1704),
+            joined("น", 1744, 1784),
+            joined("ใด", 2700, 2900),
+            joined("ที่", 3040, 3240),
+            joined("ทะ", 3240, 3400),
+        ];
+        fill(
+            &mut words,
+            again,
+            Gap {
+                from: 1824,
+                to: 2600,
+            },
+        );
+        let texts: Vec<_> = words.iter().map(|word| word.text.as_str()).collect();
+        assert_eq!(texts, ["ก่", "อ", "น", "ใด", "ที่"]);
+    }
+
+    #[test]
+    fn a_phrase_does_not_reach_across_a_written_word() {
+        let joined = |text, start_ms, end_ms| Word {
+            joined: true,
+            ..word(text, start_ms, end_ms)
+        };
+        // The first piece is before the written word, or lies over it.
+        for first in [word("มี", 1496, 1576), word("มี", 1576, 1816)] {
+            let mut words = vec![word("ดี", 1600, 1680)];
+            let again = vec![first, joined("มา", 1816, 1896), joined("ก", 2096, 2136)];
+            fill(
+                &mut words,
+                again,
+                Gap {
+                    from: 1856,
+                    to: 2368,
+                },
+            );
+            let texts: Vec<_> = words.iter().map(|word| word.text.as_str()).collect();
+            assert_eq!(texts, ["ดี", "มา", "ก"]);
+        }
+    }
+
+    #[test]
+    fn a_phrase_does_not_reach_into_the_next_gap() {
+        let joined = |text, start_ms, end_ms| Word {
+            joined: true,
+            ..word(text, start_ms, end_ms)
+        };
+        let mut words = vec![word("好", 0, 200)];
+        // The end of the audio cuts the last one, which is then misheard.
+        let first = vec![
+            word("我", 1040, 1240),
+            joined("想", 1240, 1440),
+            joined("去", 1440, 1600),
+            joined("北", 2140, 2340),
+            joined("井", 2340, 2600),
+        ];
+        let second = vec![
+            word("想", 1240, 1440),
+            joined("去", 1440, 1600),
+            joined("北", 2140, 2340),
+            joined("京", 2340, 2540),
+            joined("吧", 2540, 2800),
+        ];
+        for (again, from, to) in [(first, 1000, 1600), (second, 2100, 2900)] {
+            fill(&mut words, again, Gap { from, to });
+        }
+        let text: String = words.iter().map(|word| word.text.as_str()).collect();
+        assert_eq!(text, "好我想去北京吧");
     }
 }
