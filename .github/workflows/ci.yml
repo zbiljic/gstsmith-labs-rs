@@ -93,6 +93,10 @@ jobs:
       - name: Run clippy
         run: mise run lint
 
+      - name: Keep dumps of crashed programs
+        continue-on-error: true
+        run: ci/crash-dumps.sh enable "$PPID"
+
       - name: Run tests
         run: mise run test
 
@@ -153,6 +157,10 @@ jobs:
         if: inputs.extended
         run: cargo +"$MSRV" test --workspace --all-features --locked
 
+      - name: Show where a program crashed
+        if: failure()
+        run: ci/crash-dumps.sh show
+
   gstreamer-124:
     name: Check NALSense on GStreamer 1.24
     runs-on: ${{ vars.RUNNER_UBUNTU_2404 || 'ubuntu-24.04' }}
@@ -175,6 +183,9 @@ jobs:
           install_args: rust ${{ inputs.extended && 'cargo:cargo-c' || '' }}
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+      - name: Keep dumps of crashed programs
+        continue-on-error: true
+        run: ci/crash-dumps.sh enable "$PPID"
       - name: Test, lint and build NALSense independently
         run: |
           cargo test --locked -p gst-plugin-nalsense --all-targets
@@ -190,6 +201,9 @@ jobs:
           gst-inspect-1.0 nalsense
           gst-inspect-1.0 nalsenseactivity
           gst-inspect-1.0 nalsensereplay
+      - name: Show where a program crashed
+        if: failure()
+        run: ci/crash-dumps.sh show
 
   wallwarp-gstreamer-124:
     name: Check wallwarp, dynamiccompositor, standbysrc, terminal and tinyasr on GStreamer 1.24
@@ -216,6 +230,9 @@ jobs:
           install_args: rust ${{ inputs.extended && 'cargo:cargo-c' || '' }}
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+      - name: Keep dumps of crashed programs
+        continue-on-error: true
+        run: ci/crash-dumps.sh enable "$PPID"
       - name: Test, lint and build wallwarp independently
         run: |
           cargo test --locked -p wall-geometry -p gst-plugin-wallwarp --all-targets
@@ -253,6 +270,9 @@ jobs:
           gst-inspect-1.0 standbysrc
           gst-inspect-1.0 terminalsrc
           gst-inspect-1.0 tinyasrtranscriber
+      - name: Show where a program crashed
+        if: failure()
+        run: ci/crash-dumps.sh show
 
   usls-coreml:
     name: Check optional CoreML build on macOS
