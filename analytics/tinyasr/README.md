@@ -45,10 +45,10 @@ out.
   the next window on, and downloads the model if it is missing. An unknown
   one is then ignored with a warning; one whose model cannot be downloaded is
   an error.
-- **Languages written without spaces.** Chinese, Cantonese and Japanese are
-  timed by character. Thai and Lao come in stretches that can be too long for
-  a window, so rolling windows lose some of them; `chunk-duration=0` does not
-  cut them.
+- **Languages written without spaces.** Chinese, Cantonese, Japanese, Thai and
+  Lao are timed by character, so a long sentence can be committed in parts. A
+  full cue ends at a space if it can; a long phrase without one can be cut
+  inside a word.
 - **Detecting it.** Without `language`, the element detects the language of
   each window and changes after two windows in a row agree; each new stream
   or seek starts over. With `chunk-duration=0` a recording gets one language.

@@ -14,7 +14,7 @@ use transcription::{Transcriber, Transcript, sample_ms};
 use super::gaps;
 use super::imp::{CAT, lock};
 use super::packs::{self, Choice, LID, Pack, Store, VAD};
-use super::units;
+use super::units::Unspaced;
 
 /// The language asked for, which can change while playing; `None` detects.
 pub type Request = Arc<Mutex<Option<Choice>>>;
@@ -123,8 +123,8 @@ impl TinyAsr {
         } else {
             let (recognizer, vad) = (self.file(&pack.file)?, self.file(&VAD)?);
             let began = Instant::now();
-            let mut models = if units::missing(pack.languages) {
-                load_unspaced(&recognizer, &vad, pack.languages.len())
+            let mut models = if let Some(unspaced) = Unspaced::of(pack.languages) {
+                load_unspaced(&recognizer, &vad, unspaced, pack.languages.len())
             } else {
                 Models::load_file(&recognizer, &vad).map_err(str::to_owned)
             }
@@ -210,11 +210,30 @@ impl TinyAsr {
     }
 }
 
+/// A word heard in audio from `start_ms` to `end_ms`. Every piece of an unspaced
+/// phrase is given some time, which can put the last ones after the audio.
+fn timed(heard: &tinyasr::Word, start_ms: i64, end_ms: i64) -> Option<Word> {
+    let word = transcription::word(&heard.text, heard.start.into(), heard.end.into())?;
+    Some(Word {
+        start_ms: (word.start_ms + start_ms).min(end_ms),
+        end_ms: (word.end_ms + start_ms).min(end_ms),
+        joined: heard.join,
+        ..word
+    })
+}
+
 /// Loads a pack after adding the settings it lacks.
-fn load_unspaced(recognizer: &Path, vad: &Path, languages: usize) -> Result<Models, String> {
+fn load_unspaced(
+    recognizer: &Path,
+    vad: &Path,
+    unspaced: Unspaced,
+    languages: usize,
+) -> Result<Models, String> {
     let mut asr = fs::read(recognizer).map_err(|err| err.to_string())?;
     let vad = fs::read(vad).map_err(|err| err.to_string())?;
-    units::add(&mut asr, languages).ok_or("not laid out as expected")?;
+    unspaced
+        .add(&mut asr, languages)
+        .ok_or("not laid out as expected")?;
     Ok(Models::load(Files {
         asr: &asr,
         vad: &vad,
@@ -275,23 +294,23 @@ impl TinyAsr {
         let mut transcription = Transcription::new(models, choice.language, DEFAULT_BEAM)?;
         transcription.push(pcm);
         transcription.finish();
+        let end_ms = start_ms + sample_ms(pcm.len());
         let mut words = Vec::new();
         for piece in transcription {
             // A whole recording takes many pieces.
             if self.store.control.cancelled() {
                 return Err("cancelled".to_owned());
             }
-            words.extend(piece.into_iter().filter_map(|heard| {
-                let word = transcription::word(&heard.text, heard.start.into(), heard.end.into())?;
-                Some(Word {
-                    start_ms: word.start_ms + start_ms,
-                    end_ms: word.end_ms + start_ms,
-                    joined: heard.join,
-                    ..word
-                })
-            }));
+            words.extend(
+                piece
+                    .into_iter()
+                    .filter_map(|heard| timed(&heard, start_ms, end_ms)),
+            );
         }
-        Ok(words)
+        Ok(match Unspaced::of(choice.pack.languages) {
+            Some(unspaced) => unspaced.restore(words),
+            None => words,
+        })
     }
 }
 
@@ -320,6 +339,26 @@ mod tests {
         detected.hear(serbian, 0.4);
         detected.hear(serbian, 0.4);
         ensure!(detected.current == Some(english));
+        Ok(())
+    }
+
+    #[test]
+    fn times_no_word_after_the_audio() -> Result<()> {
+        let heard = |start, end| tinyasr::Word {
+            text: "เจ้า".to_owned(),
+            start,
+            end,
+            join: true,
+        };
+        for (start, end, expected) in [
+            (1.0, 1.2, (4000, 4200)),
+            (1.84, 2.04, (4840, 5000)),
+            (2.04, 2.08, (5000, 5000)),
+        ] {
+            let word =
+                timed(&heard(start, end), 3000, 5000).ok_or_else(|| Error::msg("no word"))?;
+            ensure!((word.start_ms, word.end_ms) == expected && word.joined);
+        }
         Ok(())
     }
 }
