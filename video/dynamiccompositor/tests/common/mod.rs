@@ -123,6 +123,23 @@ impl Colour {
     }
 }
 
+/// Keep `elements` stopped until [`start`]. `play` returns while the
+/// pipeline is still starting, and it would start what is added then, before
+/// it is linked.
+pub fn hold(elements: &[&gst::Element]) {
+    for element in elements {
+        element.set_locked_state(true);
+    }
+}
+
+/// Start `elements` kept by [`hold`], once they are linked.
+pub fn start(elements: &[&gst::Element]) {
+    for element in elements {
+        element.set_locked_state(false);
+        element.sync_state_with_parent().expect("starting a feed");
+    }
+}
+
 /// A live synthetic source feeding one request pad.
 pub struct Feed {
     pub id: String,
@@ -318,6 +335,7 @@ impl Program {
             .property("drop", silent)
             .build()
             .expect("valve");
+        hold(&[&source, &caps, &valve]);
         self.pipeline
             .add_many([&source, &caps, &valve])
             .expect("adding a feed");
@@ -327,9 +345,7 @@ impl Program {
             .expect("valve src")
             .link(&pad)
             .expect("linking a feed to the program");
-        for element in [&valve, &caps, &source] {
-            element.sync_state_with_parent().expect("starting a feed");
-        }
+        start(&[&valve, &caps, &source]);
         Feed {
             id: id.to_owned(),
             source,

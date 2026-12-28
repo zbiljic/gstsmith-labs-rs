@@ -150,6 +150,10 @@ impl Mixer {
             .property("caps", output_caps())
             .build()
             .expect("capsfilter");
+        // A pipeline still starting would start them before they are linked.
+        for element in [&source, &caps, &valve] {
+            element.set_locked_state(true);
+        }
         self.pipeline
             .add_many([&source, &caps, &valve])
             .expect("adding");
@@ -165,6 +169,7 @@ impl Mixer {
             .link(&pad)
             .expect("linking the input");
         for element in [&valve, &caps, &source] {
+            element.set_locked_state(false);
             element.sync_state_with_parent().expect("syncing");
         }
         (source, valve, pad)

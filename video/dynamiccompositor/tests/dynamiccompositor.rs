@@ -10,7 +10,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{Colour, Program, rect, revision, slots, status, watchdog};
+use common::{Colour, Program, hold, rect, revision, slots, start, status, watchdog};
 use gst::glib;
 use gst::prelude::*;
 
@@ -1146,13 +1146,14 @@ fn a_feed_inside_a_bin_is_bound_to_its_input_id() {
         true,
     )
     .expect("bin");
+    hold(&[feed.upcast_ref()]);
     program.pipeline.add(&feed).expect("adding");
     let pad = program.request("boxed");
     feed.static_pad("src")
         .expect("src")
         .link(&pad)
         .expect("linking");
-    feed.sync_state_with_parent().expect("starting");
+    start(&[feed.upcast_ref()]);
     program.wait_for("the boxed feed", 5 * SECOND, |frame| {
         frame.colour(80, 60) == Colour::Red
     });
@@ -1571,6 +1572,7 @@ fn the_output_format_stays_for_the_session() {
         )
         .build()
         .expect("capsfilter");
+    hold(&[&source, &caps]);
     pipeline.add_many([&source, &caps]).expect("adding");
     source.link(&caps).expect("linking");
     let pad = compositor.request_pad_simple("sink_%u").expect("pad");
@@ -1578,8 +1580,7 @@ fn the_output_format_stays_for_the_session() {
         .expect("src")
         .link(&pad)
         .expect("linking the input");
-    caps.sync_state_with_parent().expect("starting");
-    source.sync_state_with_parent().expect("starting");
+    start(&[&caps, &source]);
     std::thread::sleep(Duration::from_millis(700));
     pipeline.set_state(gst::State::Null).expect("stopping");
     let seen = seen.lock().expect("caps").clone();
@@ -1738,6 +1739,7 @@ fn an_input_with_alpha_is_drawn_on_an_opaque_program() {
             )
             .build()
             .expect("capsfilter");
+        hold(&[&source, &caps]);
         pipeline.add_many([&source, &caps]).expect("adding");
         source.link(&caps).expect("linking");
         let pad = compositor.request_pad_simple("sink_%u").expect("pad");
@@ -1746,8 +1748,7 @@ fn an_input_with_alpha_is_drawn_on_an_opaque_program() {
             .expect("src")
             .link(&pad)
             .expect("an alpha input links");
-        caps.sync_state_with_parent().expect("starting");
-        source.sync_state_with_parent().expect("starting");
+        start(&[&caps, &source]);
     }
     // A grid of three on 320x240: cells of 160x120 by input ID, so AYUV,
     // BGRA, RGBA.
