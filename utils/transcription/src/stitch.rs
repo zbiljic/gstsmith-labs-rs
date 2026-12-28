@@ -177,9 +177,12 @@ fn spaced(before: &str, word: &Word) -> bool {
 
 /// Compares two transcriptions of a word, ignoring case and punctuation.
 fn same_text(a: &str, b: &str) -> bool {
+    // Thai and Lao tones and other marks, which make another word but are not
+    // alphanumeric.
+    let mark = |c: char| matches!(c, '\u{e47}'..='\u{e4e}' | '\u{ec8}'..='\u{ece}');
     let letters = |text: &str| {
         text.chars()
-            .filter(|c| c.is_alphanumeric())
+            .filter(|c| c.is_alphanumeric() || mark(*c))
             .flat_map(char::to_lowercase)
             .collect::<String>()
     };
@@ -513,6 +516,13 @@ mod tests {
                 .iter()
                 .all(|cue| cue.text.chars().count() <= 84)
         );
+    }
+
+    #[test]
+    fn a_tone_makes_another_word() {
+        assert!(same_text("ป่า", "ป่า."));
+        assert!(!same_text("ป่า", "ป้า"));
+        assert!(!same_text("ຂ່າ", "ຂ້າ"));
     }
 
     #[test]
