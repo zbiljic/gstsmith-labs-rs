@@ -88,38 +88,63 @@ pub fn too_fast(cue: &Cue, max_rate: u32) -> bool {
 /// Groups time-ordered words into cues.
 #[must_use]
 pub fn group(words: &[Word], limits: Limits) -> Vec<Cue> {
+    let words: Vec<_> = words.iter().filter(|word| !word.text.is_empty()).collect();
+    let mut rest = words.as_slice();
     let mut cues = Vec::new();
-    let mut current: Option<Cue> = None;
-    for word in words.iter().filter(|word| !word.text.is_empty()) {
-        if let Some(cue) = current.take() {
-            if word.start_ms - cue.end_ms > limits.max_pause_ms
-                || word.end_ms - cue.start_ms > limits.max_duration_ms
-                || cue.text.chars().count()
-                    + usize::from(spaced(&cue.text, word))
-                    + word.text.chars().count()
-                    > limits.max_chars
-            {
-                cues.push(cue);
-            } else {
-                current = Some(cue);
+    while let Some((cue, after)) = first_cue(rest, limits) {
+        cues.push(cue);
+        rest = after;
+    }
+    cues
+}
+
+/// The first cue of `words`, and the words after it. A cue that is full
+/// inside a phrase ends before that phrase, unless little is left of it.
+/// Chinese and Japanese have spaces only between foreign words, so there it
+/// ends where it is full.
+fn first_cue<'a>(words: &'a [&'a Word], limits: Limits) -> Option<(Cue, &'a [&'a Word])> {
+    let first = words.first()?;
+    let mut cue = Cue {
+        start_ms: first.start_ms,
+        end_ms: first.end_ms,
+        text: String::new(),
+    };
+    // The cue's length, its end and its words, before its last space.
+    let mut space = None;
+    for (index, word) in words.iter().enumerate() {
+        let spaced = index > 0 && spaced(&cue.text, word);
+        if index > 0 {
+            let paused = word.start_ms - cue.end_ms > limits.max_pause_ms;
+            if spaced && cue.end_ms - cue.start_ms >= limits.min_sentence_ms {
+                space = Some((cue.text.len(), cue.end_ms, index));
+            }
+            let full = word.end_ms - cue.start_ms > limits.max_duration_ms
+                || cue.text.chars().count() + usize::from(spaced) + word.text.chars().count()
+                    > limits.max_chars;
+            if paused || full {
+                let mut taken = index;
+                if let Some((length, end_ms, before)) = space
+                    && !paused
+                    && !spaced
+                    && !word.text.starts_with(unspaced)
+                {
+                    cue.text.truncate(length);
+                    cue.end_ms = end_ms;
+                    taken = before;
+                }
+                return Some((cue, words.get(taken..)?));
             }
         }
-        let cue = current.get_or_insert_with(|| Cue {
-            start_ms: word.start_ms,
-            end_ms: word.end_ms,
-            text: String::new(),
-        });
-        if !cue.text.is_empty() && spaced(&cue.text, word) {
+        if spaced {
             cue.text.push(' ');
         }
         cue.text.push_str(&word.text);
         cue.end_ms = cue.end_ms.max(word.end_ms);
         if ends_sentence(&word.text) && cue.end_ms - cue.start_ms >= limits.min_sentence_ms {
-            cues.extend(current.take());
+            return Some((cue, words.get(index + 1..)?));
         }
     }
-    cues.extend(current);
-    cues
+    Some((cue, &[]))
 }
 
 #[must_use]
@@ -487,6 +512,47 @@ mod tests {
             group(&words, Limits::default())
                 .iter()
                 .all(|cue| cue.text.chars().count() <= 84)
+        );
+    }
+
+    #[test]
+    fn ends_a_full_cue_at_a_space() {
+        let limits = Limits {
+            max_chars: 8,
+            ..Limits::default()
+        };
+        let phrase = |text: &str, start_ms: i64| -> Vec<_> {
+            text.chars()
+                .zip(0..)
+                .map(|(c, index)| Word {
+                    joined: index > 0,
+                    ..word(
+                        &c.to_string(),
+                        start_ms + index * 400,
+                        start_ms + index * 400 + 400,
+                    )
+                })
+                .collect()
+        };
+        let words = [phrase("กขคง", 0), phrase("จฉชซ", 1600)].concat();
+        assert_eq!(texts(&group(&words, limits)), [(0, "กขคง"), (1600, "จฉชซ")]);
+        // Little would be left before this space.
+        let words = [phrase("กข", 0), phrase("จฉชซฌญ", 800)].concat();
+        assert_eq!(
+            texts(&group(&words, limits)),
+            [(0, "กข จฉชซฌ"), (2800, "ญ")]
+        );
+        // Without a space it ends where it is full.
+        let words = phrase("กขคงจฉชซฌญ", 0);
+        assert_eq!(
+            texts(&group(&words, limits)),
+            [(0, "กขคงจฉชซ"), (3200, "ฌญ")]
+        );
+        // Chinese does so whatever spaces it has.
+        let words = [phrase("买了AB", 0), phrase("15手机很好", 1600)].concat();
+        assert_eq!(
+            texts(&group(&words, limits)),
+            [(0, "买了AB 15手"), (2800, "机很好")]
         );
     }
 
