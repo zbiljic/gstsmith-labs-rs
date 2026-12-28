@@ -355,9 +355,14 @@ impl Stitcher {
             .filter(|(_, pair)| pair.is_none_or(|known| known >= self.history.len()))
             .map(|(word, held)| (word, held.is_some()))
             // A held word's next transcription may start a little before the
-            // committed point, which that word itself set.
+            // committed point, which that word itself set. One that is all
+            // before it is a committed word heard as another.
             .filter(|(word, agrees)| {
-                self.trusted || *agrees || word.start_ms >= self.committed_until - TOLERANCE_MS
+                self.trusted
+                    || *agrees
+                    || word.start_ms >= self.committed_until
+                    || (word.start_ms >= self.committed_until - TOLERANCE_MS
+                        && word.end_ms > self.committed_until)
             })
             .collect();
         candidates.sort_by_key(|(word, _)| word.start_ms);
@@ -523,6 +528,26 @@ mod tests {
         assert!(same_text("ป่า", "ป่า."));
         assert!(!same_text("ป่า", "ป้า"));
         assert!(!same_text("ຂ່າ", "ຂ້າ"));
+    }
+
+    #[test]
+    fn does_not_add_a_committed_word_heard_as_another() {
+        let heard = |second: &str| {
+            let joined = |text: &str, start_ms, end_ms| Word {
+                joined: true,
+                ..word(text, start_ms, end_ms)
+            };
+            vec![
+                word("มา", 4700, 4900),
+                joined(second, 4920, 5000),
+                joined("ไม้", 5000, 5200),
+            ]
+        };
+        let mut stitcher = stitcher();
+        let mut words = stitcher.accept(heard("ป่า"), window(6000, false)).words;
+        words.extend(stitcher.accept(heard("ป้า"), window(8000, true)).words);
+        let text: String = words.iter().map(|word| word.text.as_str()).collect();
+        assert_eq!(text, "มาป่าไม้");
     }
 
     #[test]
