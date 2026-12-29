@@ -327,6 +327,9 @@ pub struct DynamicCompositor {
     children: OnceLock<Result<Children, String>>,
     applier: Arc<(Mutex<Applier>, Condvar)>,
     covers: Mutex<Vec<Cover>>,
+    /// Held while a pad of the background's tee is requested, and while its
+    /// pads are listed.
+    tee_pads: Arc<Mutex<()>>,
     /// Plans being made; placeholder layers are not released meanwhile.
     building: AtomicUsize,
     /// A trim was skipped while a plan was being made; the last one to
@@ -394,6 +397,7 @@ impl DynamicCompositor {
         gst::Element::link_many([&source, &background_caps, &tee])
             .map_err(|err| err.to_string())?;
         mixer.link(&output).map_err(|err| err.to_string())?;
+        self.catch_up_layers(&tee)?;
         let feed = tee
             .request_pad_simple("src_%u")
             .ok_or("the tee gave no pad")?;
@@ -472,6 +476,42 @@ impl DynamicCompositor {
             mixer,
             output,
         })
+    }
+
+    /// Give pads of the background's `tee` the events they missed. The tee
+    /// passes an event on to the pads it has, and keeps it for later ones
+    /// only afterwards: a pad requested in between misses it, and the mixer
+    /// crashes once it shows a layer without a format.
+    fn catch_up_layers(&self, tee: &gst::Element) -> Result<(), String> {
+        let tee_pads = Arc::clone(&self.tee_pads);
+        let weak = tee.downgrade();
+        tee.static_pad("sink").ok_or("no tee sink pad")?.add_probe(
+            gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::BUFFER,
+            move |sink, info| {
+                // Events out of band come from other threads.
+                if let Some(gst::PadProbeData::Event(event)) = &info.data
+                    && !event.is_serialized()
+                {
+                    return gst::PadProbeReturn::Ok;
+                }
+                // What passed before is kept by now, and what a pad missed
+                // goes out ahead of what comes next.
+                if let Some(tee) = weak.upgrade() {
+                    let pads = {
+                        let _requesting = lock(&tee_pads);
+                        tee.src_pads()
+                    };
+                    // With no lock held: notifications may call back.
+                    for pad in pads {
+                        resend_missed::<gst::event::StreamStart>(sink, &pad);
+                        resend_missed::<gst::event::Caps>(sink, &pad);
+                        resend_missed::<gst::event::Segment>(sink, &pad);
+                    }
+                }
+                gst::PadProbeReturn::Ok
+            },
+        );
+        Ok(())
     }
 
     /// The resolver's view of the linked inputs.
@@ -590,7 +630,7 @@ impl DynamicCompositor {
             .map(|(index, placed)| (placed, composition.covers(index)))
             .collect::<Vec<_>>();
         while lock(&self.covers).len() < covered.len() {
-            match Self::add_cover(&tee, &mixer) {
+            match self.add_cover(&tee, &mixer) {
                 Ok(cover) => lock(&self.covers).push(cover),
                 Err(err) => {
                     gst::warning!(CAT, imp = self, "adding a placeholder layer: {err}");
@@ -644,10 +684,12 @@ impl DynamicCompositor {
         })
     }
 
-    fn add_cover(tee: &gst::Element, mixer: &gst::Element) -> Result<Cover, String> {
-        let feed = tee
-            .request_pad_simple("src_%u")
-            .ok_or("the tee gave no pad")?;
+    fn add_cover(&self, tee: &gst::Element, mixer: &gst::Element) -> Result<Cover, String> {
+        let feed = {
+            let _passing = lock(&self.tee_pads);
+            tee.request_pad_simple("src_%u")
+                .ok_or("the tee gave no pad")?
+        };
         let Some(mixer_pad) = mixer.request_pad_simple("sink_%u") else {
             tee.release_request_pad(&feed);
             return Err("the compositor gave no pad".to_owned());
@@ -1748,6 +1790,21 @@ fn answer_latency(target: &gst::Pad, public: &gst::Pad) {
         }
         gst::PadProbeReturn::Handled
     });
+}
+
+/// Push the sticky event of a type that `sink` has to `pad`, if `pad` has
+/// none. Read one by one: going through all of a pad's events while it is
+/// being linked can lose that they are to be sent again.
+fn resend_missed<T>(sink: &gst::Pad, pad: &gst::Pad)
+where
+    T: gst::event::StickyEventType,
+    T::Owned: Into<gst::Event>,
+{
+    if pad.sticky_event::<T>(0).is_none()
+        && let Some(event) = sink.sticky_event::<T>(0)
+    {
+        pad.push_event(event);
+    }
 }
 
 /// Whether `composition` draws any input; the fallback shows when not.
