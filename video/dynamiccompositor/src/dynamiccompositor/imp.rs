@@ -330,6 +330,9 @@ pub struct DynamicCompositor {
     /// Held while a pad of the background's tee is requested, and while its
     /// pads are listed.
     tee_pads: Arc<Mutex<()>>,
+    /// The background's EOS once it ended: nothing follows it, so a layer
+    /// added later is given it.
+    background_eos: Arc<Mutex<Option<gst::Event>>>,
     /// Plans being made; placeholder layers are not released meanwhile.
     building: AtomicUsize,
     /// A trim was skipped while a plan was being made; the last one to
@@ -484,15 +487,33 @@ impl DynamicCompositor {
     /// crashes once it shows a layer without a format.
     fn catch_up_layers(&self, tee: &gst::Element) -> Result<(), String> {
         let tee_pads = Arc::clone(&self.tee_pads);
+        let background_eos = Arc::clone(&self.background_eos);
         let weak = tee.downgrade();
         tee.static_pad("sink").ok_or("no tee sink pad")?.add_probe(
-            gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::BUFFER,
+            gst::PadProbeType::EVENT_DOWNSTREAM
+                | gst::PadProbeType::EVENT_FLUSH
+                | gst::PadProbeType::BUFFER,
             move |sink, info| {
                 // Events out of band come from other threads.
                 if let Some(gst::PadProbeData::Event(event)) = &info.data
                     && !event.is_serialized()
                 {
                     return gst::PadProbeReturn::Ok;
+                }
+                // Before the tee passes it on: a layer linked too late to
+                // get EOS from there finds it here.
+                if let Some(gst::PadProbeData::Event(event)) = &info.data {
+                    match event.type_() {
+                        gst::EventType::Eos => {
+                            *lock(&background_eos) = Some(event.clone());
+                        }
+                        gst::EventType::StreamStart => *lock(&background_eos) = None,
+                        gst::EventType::FlushStop => {
+                            *lock(&background_eos) = None;
+                            return gst::PadProbeReturn::Ok;
+                        }
+                        _ => {}
+                    }
                 }
                 // What passed before is kept by now, and what a pad missed
                 // goes out ahead of what comes next.
@@ -699,6 +720,19 @@ impl DynamicCompositor {
             tee.release_request_pad(&feed);
             mixer.release_request_pad(&mixer_pad);
             return Err(err.to_string());
+        }
+        // The mixer ends once all its layers did. Not through the tee's pad,
+        // which would send STREAM_START first and wake an ended mixer.
+        let ended = lock(&self.background_eos).is_some();
+        if ended {
+            // The pad's stream lock first: the background's thread may hold
+            // it, in a notification that adds a layer too. With both held,
+            // a background starting again clears the EOS afterwards.
+            let _stream = mixer_pad.stream_lock();
+            let eos = lock(&self.background_eos);
+            if let Some(eos) = &*eos {
+                mixer_pad.send_event(eos.clone());
+            }
         }
         Ok(Cover { feed, mixer_pad })
     }
