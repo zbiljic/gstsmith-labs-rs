@@ -173,6 +173,21 @@ fn refuses_bad_settings_at_start() -> Result<()> {
 }
 
 #[test]
+fn starts_before_downloading() -> Result<()> {
+    gst::init()?;
+    let dir = std::env::temp_dir().join(format!("tinyasr-start-{}", std::process::id()));
+    for language in ["sr", ""] {
+        let element: super::super::TinyAsrTranscriber = glib::Object::new();
+        element.set_property("model-dir", dir.to_str().context("path")?);
+        element.set_property("language", language);
+        element.set_state(gst::State::Paused)?;
+        ensure!(!dir.exists(), "downloaded in the state change");
+        element.set_state(gst::State::Null)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn changes_language_while_playing() -> Result<()> {
     let element = element(&[("language", "sr-Latn".to_value())])?;
     element.set_state(gst::State::Paused)?;

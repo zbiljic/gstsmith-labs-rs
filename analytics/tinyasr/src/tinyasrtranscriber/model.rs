@@ -60,16 +60,25 @@ pub struct TinyAsr {
 }
 
 impl TinyAsr {
+    /// Whether `new` would find every file it needs on disk.
+    pub fn is_on_disk(store: &Store, asked: Option<Choice>, allowed: &[Choice]) -> bool {
+        let known = asked.as_ref().map_or(allowed, std::slice::from_ref);
+        store.has(&VAD)
+            && (asked.is_some() || store.has(&LID))
+            && known.iter().all(|choice| store.has(&choice.pack.file))
+    }
+
+    /// Starts with the language `asked` for, which `request` can change later.
     /// Gets the files the settings are known to need, and loads the ones
     /// needed first. Without a language, an empty `allowed` detects any, and
     /// a pack is downloaded when its language is first heard.
     pub fn new(
         store: Store,
         threads: usize,
+        asked: Option<Choice>,
         request: Request,
         allowed: Vec<Choice>,
     ) -> Result<Self, String> {
-        let asked = *lock(&request);
         let known: Vec<_> = asked.map_or_else(|| allowed.clone(), |choice| vec![choice]);
         let vad = store.path(&VAD, |message| gst::info!(CAT, "{message}"))?;
         let bytes = fs::read(&vad).map_err(|err| format!("{}: {err}", vad.display()))?;
@@ -207,6 +216,46 @@ impl TinyAsr {
             }
         }
         Err("no language is left to detect: their models are missing".to_owned())
+    }
+}
+
+/// Loads its models with the first window, for when some have to be downloaded
+/// first: a state change could not be cancelled, but this can.
+pub struct Deferred {
+    pub store: Store,
+    pub threads: usize,
+    pub request: Request,
+    pub allowed: Vec<Choice>,
+    pub committed_ms: i64,
+    pub loaded: Option<TinyAsr>,
+}
+
+impl Transcriber for Deferred {
+    fn committed(&mut self, ms: i64) {
+        self.committed_ms = ms;
+    }
+
+    fn transcribe(&mut self, pcm: &[f32]) -> Result<Transcript, String> {
+        let loaded = if let Some(loaded) = self.loaded.take() {
+            loaded
+        } else {
+            let asked = *lock(&self.request);
+            match TinyAsr::new(
+                self.store.clone(),
+                self.threads,
+                asked,
+                Arc::clone(&self.request),
+                self.allowed.clone(),
+            ) {
+                Ok(loaded) => loaded,
+                // After a flush, the next window tries again.
+                Err(_) if self.store.control.cancelled() => return Ok(Transcript::default()),
+                Err(err) => return Err(err),
+            }
+        };
+        let loaded = self.loaded.insert(loaded);
+        loaded.committed(self.committed_ms);
+        loaded.transcribe(pcm)
     }
 }
 

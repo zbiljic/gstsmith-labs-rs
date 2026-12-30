@@ -7,7 +7,7 @@ use gst::prelude::*;
 use gst::subclass::prelude::*;
 use transcription::{Config, Runner, Transcriber};
 
-use super::model::{Request, TinyAsr};
+use super::model::{Deferred, Request, TinyAsr};
 use super::packs::{self, Control, REVISION, Store};
 
 #[cfg(test)]
@@ -421,9 +421,24 @@ impl TinyAsrTranscriber {
             download: settings.download,
             control: Arc::clone(&self.control),
         };
+        let asked = *lock(&self.request);
+        if store.download && !TinyAsr::is_on_disk(&store, asked, &allowed) {
+            // Not here: nothing could stop the element before the end of the
+            // download.
+            return Ok(Box::new(Deferred {
+                store,
+                threads: settings.threads(),
+                request: Arc::clone(&self.request),
+                allowed,
+                committed_ms: 0,
+                loaded: None,
+            }));
+        }
         TinyAsr::new(
             store,
             settings.threads(),
+            // Not read again: it can have changed to one that is missing.
+            asked,
             Arc::clone(&self.request),
             allowed,
         )

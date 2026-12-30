@@ -50,12 +50,13 @@ out.
   [GitHub repository](https://github.com/dkaraush/tinyasr) at a pinned
   commit, are checked against their SHA-256 and kept unpacked in
   `model-dir`. The one for `language`, or without it those for
-  `allowed-languages`, are downloaded before the element starts. That blocks
-  its state change, which cannot be cancelled, for up to 10 minutes a file;
-  `GST_DEBUG=tinyasrtranscriber:4` shows it. Any other is downloaded when it
-  is needed and holds up the streaming thread, which stopping or a flushing
-  seek interrupts. For offline use, fill the directory once and set
-  `download=false`; detection is then among the models there.
+  `allowed-languages`, are looked for when the element starts, and downloaded
+  with the first window if one is missing; with `chunk-duration=0` that is at
+  EOS. Any other is downloaded when it is needed. A download holds up the streaming thread, for
+  up to 10 minutes a file, until it ends or the element is stopped or flushed;
+  `GST_DEBUG=tinyasrtranscriber:4` shows it. For offline use, fill the
+  directory once and set `download=false`; a missing model then fails the
+  start, and detection is among the models there.
 - **Live sources.** Put a `queue` before the element: transcription runs on
   the streaming thread. With the defaults, on 10 minutes of Serbian
   television, cues left after a median of 6 s of audio from their first

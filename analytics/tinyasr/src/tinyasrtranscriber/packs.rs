@@ -371,6 +371,7 @@ impl Control {
 }
 
 /// A directory of unpacked files.
+#[derive(Clone)]
 pub struct Store {
     pub dir: PathBuf,
     /// Whether missing files may be downloaded.
