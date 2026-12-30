@@ -9,20 +9,6 @@ is downloaded when it is first needed.
 Requires GStreamer 1.24 or newer. Experimental; tested on Linux arm64
 with the TinyASR commit `Cargo.toml` pins.
 
-## License
-
-**This plugin is GPL-3.0-or-later**, unlike the rest of the workspace.
-The upstream [`tinyasr`](https://github.com/dkaraush/tinyasr) code and models
-are licensed under Apache-2.0.
-
-Cargo fetches the crate from a repository that also holds the models.
-The first build of any crate in this workspace downloads about 2 GB for it
-and keeps 3.3 GB.
-
-To remove the plugin, delete this directory and its entries in the root
-`Cargo.toml`, `deny.toml`, `README.md`, `ci/check-cargo-c-packages.sh`,
-`.github/workflows/ci.yml` and `.github/renovate.json`.
-
 ## `tinyasrtranscriber`
 
 Speech to text: 16 kHz mono F32LE in (put `audioconvert ! audioresample`
@@ -60,7 +46,8 @@ out.
   language. If the model of a detected language cannot be downloaded, the
   element warns and detects only among the models it has until it is started
   again.
-- **Model files.** They come from TinyASR's GitHub repository at a pinned
+- **Model files.** They come from TinyASR's
+  [GitHub repository](https://github.com/dkaraush/tinyasr) at a pinned
   commit, are checked against their SHA-256 and kept unpacked in
   `model-dir`. The one for `language`, or without it those for
   `allowed-languages`, are downloaded before the element starts. That blocks

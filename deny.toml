@@ -60,8 +60,3 @@ allow = ["BSD-2-Clause"]
 [[licenses.exceptions]]
 name = "atomic-wait"
 allow = ["BSD-2-Clause"]
-
-# Remove this exception with analytics/tinyasr.
-[[licenses.exceptions]]
-name = "gst-plugin-tinyasr"
-allow = ["GPL-3.0-or-later"]

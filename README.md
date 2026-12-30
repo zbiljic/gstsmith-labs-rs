@@ -59,7 +59,7 @@ are being established before promotion to
     - `relationmetatap`: Record each buffer's relation meta as JSON lines.
 
   - [`tinyasr`](analytics/tinyasr/): Speech to text with TinyASR models, in
-    75 languages, on the CPU. GPL-3.0-or-later.
+    75 languages, on the CPU.
     - `tinyasrtranscriber`: Transcribe speech into timed text cues in rolling
       windows, in a chosen or detected language, downloading its model when
       it is first needed.
@@ -179,5 +179,3 @@ mise run pre-commit
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
-The [`tinyasr`](analytics/tinyasr/) plugin is the exception: it is licensed
-under [GPL-3.0-or-later](analytics/tinyasr/LICENSE).

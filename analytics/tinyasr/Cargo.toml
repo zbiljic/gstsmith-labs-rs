@@ -5,9 +5,7 @@ description = "GStreamer speech to text with TinyASR models."
 authors = { workspace = true }
 edition = { workspace = true }
 rust-version = { workspace = true }
-# The GPL exception in deny.toml covers this plugin. Upstream TinyASR
-# code and models are licensed under Apache-2.0.
-license = "GPL-3.0-or-later"
+license = { workspace = true }
 readme = "README.md"
 repository = { workspace = true }
 
