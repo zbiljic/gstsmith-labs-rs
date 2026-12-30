@@ -38,7 +38,7 @@ ab_glyph = "0.2.33"
 anyhow = "1.0.105"
 atomic_refcell = "0.1.14"
 cairo-rs = "0.22.11"
-cc = "1.15.0"
+cc = "1.16.0"
 cohere-transcribe-rs = { git = "https://github.com/second-state/cohere_transcribe_rs", rev = "69431292ff7288d2cc25216c866922e39eff8a70", default-features = false }
 criterion = "0.8.2"
 gst = { package = "gstreamer", version = "0.25.4", features = ["v1_24"] }
