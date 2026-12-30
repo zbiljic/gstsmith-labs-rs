@@ -11,11 +11,13 @@ with the TinyASR commit `Cargo.toml` pins.
 
 ## License
 
-**This plugin is GPL-3.0-or-later**, unlike the rest of the workspace:
-TinyASR's code and models are, and the plugin links the
-[`tinyasr`](https://github.com/dkaraush/tinyasr) crate. Cargo fetches it from
-a repository that also holds the models: the first build of any crate in this
-workspace downloads about 2 GB for it and keeps 3.3 GB.
+**This plugin is GPL-3.0-or-later**, unlike the rest of the workspace.
+The upstream [`tinyasr`](https://github.com/dkaraush/tinyasr) code and models
+are licensed under Apache-2.0.
+
+Cargo fetches the crate from a repository that also holds the models.
+The first build of any crate in this workspace downloads about 2 GB for it
+and keeps 3.3 GB.
 
 To remove the plugin, delete this directory and its entries in the root
 `Cargo.toml`, `deny.toml`, `README.md`, `ci/check-cargo-c-packages.sh`,

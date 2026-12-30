@@ -14,7 +14,7 @@ use sha2::{Digest as _, Sha256};
 
 /// The upstream commit the files and their checksums are from, the one
 /// `Cargo.toml` pins the library to.
-pub const REVISION: &str = "39021c5372df3d311c9968583c60331e03ab097b";
+pub const REVISION: &str = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
 const SOURCE: &str = "https://raw.githubusercontent.com/dkaraush/tinyasr";
 /// Limits on what a download can be, well above the largest file.
 const MAX_COMPRESSED: u64 = 64 << 20;
