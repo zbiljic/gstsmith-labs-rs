@@ -801,14 +801,15 @@ enum Seen {
 #[test]
 fn the_first_frame_after_a_loss_is_the_slate() {
     init();
-    // Offline from 1 s until the script's next screen at 3 s: several
-    // frame boundaries at 2 fps.
+    // Offline from 1.25 s until the script's next screen at 3 s: several
+    // frame boundaries at 2 fps. The loss falls between two of them, since
+    // a frame already on its way out may still follow the news.
     let script = std::env::temp_dir().join(format!("tsrc-{}-offline.json", std::process::id()));
     std::fs::write(
         &script,
         r#"{"terminals": [{"id": "t", "columns": 8, "rows": 2, "steps": [
             {"at_ms": 0, "screen": ["\u001b[42m        "]},
-            {"at_ms": 1000, "drop": true},
+            {"at_ms": 1250, "drop": true},
             {"at_ms": 3000, "screen": ["back"]}]}]}"#,
     )
     .expect("script");
