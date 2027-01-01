@@ -81,6 +81,9 @@ jobs:
         with:
           cache-targets: false
 
+      - name: Fetch only the source of TinyASR
+        run: ci/fetch-tinyasr-source.sh
+
       - name: Check dependency policy
         run: mise run deps:check
 
@@ -183,6 +186,8 @@ jobs:
           install_args: rust ${{ inputs.extended && 'cargo:cargo-c' || '' }}
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+      - name: Fetch only the source of TinyASR
+        run: ci/fetch-tinyasr-source.sh
       - name: Keep dumps of crashed programs
         continue-on-error: true
         run: ci/crash-dumps.sh enable "$PPID"
@@ -230,6 +235,8 @@ jobs:
           install_args: rust ${{ inputs.extended && 'cargo:cargo-c' || '' }}
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+      - name: Fetch only the source of TinyASR
+        run: ci/fetch-tinyasr-source.sh
       - name: Keep dumps of crashed programs
         continue-on-error: true
         run: ci/crash-dumps.sh enable "$PPID"
@@ -293,6 +300,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-targets: false
+      - name: Fetch only the source of TinyASR
+        run: ci/fetch-tinyasr-source.sh
       - name: Test and lint optional CoreML
         run: |
           cargo test --locked -p gst-plugin-usls --all-targets --features coreml
