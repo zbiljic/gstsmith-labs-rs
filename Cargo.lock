@@ -4796,8 +4796,8 @@ checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
 
 [[package]]
 name = "tinyasr"
-version = "0.1.0"
-source = "git+https://github.com/dkaraush/tinyasr?rev=c2e03f26442ab2e4b9e14c3919a85eede2f86d84#c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+version = "0.2.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=1aeee83863b9fd795a8b994965d379735dfdab67#1aeee83863b9fd795a8b994965d379735dfdab67"
 
 [[package]]
 name = "tinytemplate"
